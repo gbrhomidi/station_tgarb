@@ -6,6 +6,9 @@
   <a href="https://developer.android.com/" title="Android"><img alt="Android API 26+" src="https://img.shields.io/badge/Android-API%2026%2B-3DDC84?logo=android&logoColor=white"></a>
   <a href="https://kotlinlang.org/" title="Kotlin"><img alt="Kotlin 2.1.0" src="https://img.shields.io/badge/Kotlin-2.1.0-7F52FF?logo=kotlin&logoColor=white"></a>
   <a href="https://www.sqlite.org/" title="SQLite"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-local%20database-003B57?logo=sqlite&logoColor=white"></a>
+  <a href="https://developer.android.com/jetpack/compose" title="Jetpack Compose"><img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack-Compose-4285F4?logo=jetpackcompose&logoColor=white"></a>
+  <a href="https://gradle.org/" title="Gradle 8.11.1"><img alt="Gradle 8.11.1" src="https://img.shields.io/badge/Gradle-8.11.1-02303A?logo=gradle&logoColor=white"></a>
+  <a href="https://github.com/gbrhomidi/station_tgarb/blob/main/.github/workflows/android.yml" title="نطاق تشغيل CI الحالي"><img alt="CI مقيّد بفرع الميزات" src="https://img.shields.io/badge/CI-feature%20branch%20only-8A6D3B?logo=githubactions&logoColor=white"></a>
   <img alt="واجهة عربية RTL" src="https://img.shields.io/badge/UI-Arabic%20%7C%20RTL-00838F">
 </div>
 
@@ -20,7 +23,9 @@
 - [المعمارية](#architecture)
 - [التقنيات والمتطلبات](#technology)
 - [البدء السريع](#quick-start)
+- [دليل التثبيت والاستخدام السريع](docs/INSTALLATION_QUICK_START.md)
 - [البناء والتشغيل](#build-and-run)
+- [صور الواجهات](#screenshots)
 - [الاختبارات](#testing)
 - [الخدمات الخارجية](#services)
 - [الأمان والبيانات](#security-and-data)
@@ -98,6 +103,17 @@ cd station_tgarb
 ```
 
 افتح مجلد المستودع في Android Studio، وانتظر مزامنة Gradle، ثم اختر جهاز Android أو محاكيّاً متوافقاً. لا يحتاج بناء نسخة `debug` إلى مفاتيح توقيع الإصدار الإنتاجي.
+
+لخطوات إعداد SDK، وبناء APK وتثبيته واختبار المشروع، راجع [دليل التثبيت والاستخدام السريع](docs/INSTALLATION_QUICK_START.md).
+
+<a id="screenshots"></a>
+## صور الواجهات
+
+### لوحة المعلومات
+
+![معاينة لوحة معلومات محطة أبو أحمد؛ الأرقام المعروضة تجريبية وغير مرتبطة ببيانات تشغيل حقيقية](docs/assets/screenshots/dashboard-preview.png)
+
+تُظهر هذه المعاينة واجهة لوحة المعلومات، وتحتوي على بيانات توضيحية اصطناعية. لا تمثل الأرقام سجلات محطة فعلية.
 
 <a id="build-and-run"></a>
 ## البناء والتشغيل
