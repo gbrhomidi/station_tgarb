@@ -26,7 +26,7 @@
       ],
       "settings": {
         "java.configuration.updateBuildConfiguration": "automatic",
-        " Gradle.terminal.useJavaHome": true
+        "gradle.terminal.useJavaHome": true
       }
     }
   }
