@@ -2593,8 +2593,9 @@
                 document.getElementById('modulesCount').textContent = allModules.length;
 
                 tbody.innerHTML = allModules.map((m, idx) => {
-                    const name = m.module_name || m.name || '---';
-                    const screenCount = m.screen_count || 0;
+                    const name = m.module_name_ar || m.name_ar || m.module_name || m.name || '---';
+                    const rawCount = Number(m.screen_count);
+                    const screenCount = Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : 0;
                     const isActive = m.is_active !== undefined ? m.is_active : true;
                     const statusClass = getStatusClass(isActive ? 'active' : 'inactive');
                     const statusLabel = getStatusLabel(isActive ? 'active' : 'inactive');
@@ -2625,14 +2626,33 @@
             /* ============================================================
                12. Screen Permissions Tab – REAL grant/revoke from SQLite
                ============================================================ */
+            function getScreenArabicDisplayName(screen) {
+                if (!screen) return 'شاشة';
+                const explicitArabicName = screen.screen_name_ar || screen.name_ar || screen.display_name_ar;
+                if (explicitArabicName && String(explicitArabicName).trim()) return String(explicitArabicName).trim();
+                const description = String(screen.description || '').trim();
+                // The current screens schema stores a technical screen_name and an Arabic description,
+                // not a dedicated screen_name_ar column. Prefer that existing Arabic label when present.
+                if (/[\\u0600-\\u06FF]/.test(description)) return description;
+                return String(screen.screen_name || screen.module || 'شاشة').trim();
+            }
+
             function populateScreenSelectForPermissions() {
                 const select = document.getElementById('screenForPermissionList');
                 if (!select) return;
+                const selectedId = String(select.value || currentSelectedScreenId || '');
+                const screens = Array.isArray(allScreens) ? allScreens : [];
+                const sorted = [...screens].sort((a, b) =>
+                    getScreenArabicDisplayName(a).localeCompare(getScreenArabicDisplayName(b), 'ar')
+                );
                 select.innerHTML = '<option value="">-- اختر شاشة --</option>';
-                allScreens.forEach(s => {
+                sorted.forEach(screen => {
+                    const id = screen.id || screen.screen_id;
+                    if (id === undefined || id === null) return;
                     const opt = document.createElement('option');
-                    opt.value = s.id || s.screen_id;
-                    opt.textContent = s.screen_name || s.module || 'شاشة';
+                    opt.value = String(id);
+                    opt.textContent = getScreenArabicDisplayName(screen);
+                    if (selectedId && String(id) === selectedId) opt.selected = true;
                     select.appendChild(opt);
                 });
             }
