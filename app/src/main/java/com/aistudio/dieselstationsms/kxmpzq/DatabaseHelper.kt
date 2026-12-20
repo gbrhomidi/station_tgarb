@@ -18408,7 +18408,27 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
         dbLock.lock()
         return try {
             readableDatabase.rawQuery(
-                "SELECT module AS module_name, COUNT(*) AS screen_count, 1 AS is_active FROM screens WHERE archived = 0 GROUP BY module ORDER BY module",
+                """
+                SELECT
+                    s.module AS module_name,
+                    COALESCE(
+                        (SELECT NULLIF(TRIM(p.module_name_ar), '')
+                         FROM permissions p
+                         WHERE p.module = s.module
+                           AND COALESCE(p.module_name_ar, '') <> ''
+                           AND COALESCE(p.is_deleted, 0) = 0
+                         ORDER BY CASE WHEN COALESCE(p.is_active, 1) = 1 THEN 0 ELSE 1 END, p.id
+                         LIMIT 1),
+                        s.module
+                    ) AS module_name_ar,
+                    COUNT(DISTINCT s.id) AS screen_count,
+                    1 AS is_active
+                FROM screens s
+                WHERE s.archived = 0
+                  AND COALESCE(TRIM(s.module), '') <> ''
+                GROUP BY s.module
+                ORDER BY module_name_ar COLLATE NOCASE, s.module
+                """.trimIndent(),
                 null
             ).use { cursor -> cursorToJsonArray(cursor) }
         } finally { dbLock.unlock() }
