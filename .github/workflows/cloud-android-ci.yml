@@ -68,6 +68,9 @@ jobs:
       - name: Run SQLite V92 migration CLI regression
         run: bash ./.github/scripts/test-v92-migration.sh
 
+      - name: Verify navigation menu JSON and screen administration contracts
+        run: node ./app/src/test/js/menu-json-parity.test.js
+
       - name: Run unit tests and assemble Debug APK
         run: |
           set -euo pipefail
