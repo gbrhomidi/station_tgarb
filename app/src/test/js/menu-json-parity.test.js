@@ -43,4 +43,19 @@ assert.match(screens, /id="modalScreenNameAr"/);
 assert.match(screens, /target === 'add'/);
 assert.match(screens, /target === 'edit'/);
 
+
+const databaseHelper = fs.readFileSync(path.join(root,
+  'app/src/main/java/com/aistudio/dieselstationsms/kxmpzq/DatabaseHelper.kt'), 'utf8');
+const mainActivity = fs.readFileSync(path.join(root,
+  'app/src/main/java/com/aistudio/dieselstationsms/kxmpzq/MainActivity.kt'), 'utf8');
+
+assert.match(databaseHelper, /const val VERSION = 92/);
+assert.match(databaseHelper, /91 -> migrateV91ToV92\(db\)/);
+assert.match(databaseHelper, /fun getScreens\(\): JSONArray/);
+assert.match(databaseHelper, /fun getModules\(\): JSONArray/);
+assert.match(databaseHelper, /fun addScreen\(data: JSONObject\): Long/);
+assert.match(databaseHelper, /fun updateScreen\(id: Long, data: JSONObject\): Int/);
+assert.match(mainActivity, /@JavascriptInterface\s+fun getScreens\(\): String/);
+assert.match(mainActivity, /@JavascriptInterface\s+fun getModules\(\): String/);
+
 console.log('PASS: menu.json matches the 17-module navigation fallback and screens admin display contracts.');
