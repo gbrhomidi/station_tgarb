@@ -18480,8 +18480,9 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             val values = ContentValues().apply {
                 put("uuid", UUID.randomUUID().toString())
                 put("screen_name", data.optString("screen_name").trim())
-                if (data.has("screen_name_ar") && !data.isNull("screen_name_ar")) {
-                    put("screen_name_ar", data.optString("screen_name_ar").trim().ifBlank { null })
+                val arabicScreenName = data.optString("screen_name_ar").trim()
+                if (data.has("screen_name_ar") && !data.isNull("screen_name_ar") && arabicScreenName.isNotEmpty()) {
+                    put("screen_name_ar", arabicScreenName)
                 } else putNull("screen_name_ar")
                 put("module", data.optString("module").trim())
                 put("description", data.optString("description").trim())
@@ -18504,8 +18505,9 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             val values = ContentValues().apply {
                 if (data.has("screen_name")) put("screen_name", data.optString("screen_name").trim())
                 if (data.has("screen_name_ar")) {
-                    if (data.isNull("screen_name_ar")) putNull("screen_name_ar")
-                    else put("screen_name_ar", data.optString("screen_name_ar").trim().ifBlank { null })
+                    val arabicScreenName = data.optString("screen_name_ar").trim()
+                    if (data.isNull("screen_name_ar") || arabicScreenName.isEmpty()) putNull("screen_name_ar")
+                    else put("screen_name_ar", arabicScreenName)
                 }
                 if (data.has("module")) put("module", data.optString("module").trim())
                 if (data.has("description")) put("description", data.optString("description").trim())
