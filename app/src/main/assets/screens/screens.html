@@ -2633,7 +2633,7 @@
                 const description = String(screen.description || '').trim();
                 // The current screens schema stores a technical screen_name and an Arabic description,
                 // not a dedicated screen_name_ar column. Prefer that existing Arabic label when present.
-                if (/[\\u0600-\\u06FF]/.test(description)) return description;
+                if (/[\u0600-\u06FF]/.test(description)) return description;
                 return String(screen.screen_name || screen.module || 'شاشة').trim();
             }
 
