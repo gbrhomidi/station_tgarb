@@ -85,7 +85,13 @@ class ScreenModuleV92MigrationTest {
         assertNotNull(row)
         assertEquals("old_screen", row!!.getString("screen_name"))
         assertEquals("old description", row.getString("description"))
-        assertTrue(row.isNull("screen_name_ar"))
+        val arabicNameIsNullInDatabase = helper.readableDatabase.rawQuery(
+            "SELECT screen_name_ar FROM screens WHERE id = ?",
+            arrayOf(oldId.toString())
+        ).use { cursor -> cursor.moveToFirst() && cursor.isNull(0) }
+        assertTrue("V91 rows must receive SQL NULL for the new Arabic label", arabicNameIsNullInDatabase)
+        // cursorToJsonArray currently normalizes SQL NULL values to an empty JSON string.
+        assertEquals("", row.optString("screen_name_ar"))
         assertEquals(17, helper.getModules().length())
     }
 
