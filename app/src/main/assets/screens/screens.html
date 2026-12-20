@@ -1916,26 +1916,6 @@
                             <label class="form-label" for="screenModule">الوحدة *</label>
                             <select class="form-input" id="screenModule" required>
                                 <option value="">اختر الوحدة</option>
-                                <option value="users">المستخدمين</option>
-                                <option value="reports">التقارير</option>
-                                <option value="settings">الإعدادات</option>
-                                <option value="permissions">الصلاحيات</option>
-                                <option value="inventory">المخزون</option>
-                                <option value="finance">المالية</option>
-                                <option value="parties">الجهات</option>
-                                <option value="sales">المبيعات</option>
-                                <option value="tanks">الخزانات</option>
-                                <option value="pumps">المضخات</option>
-                                <option value="vehicles">المركبات</option>
-                                <option value="drivers">السائقين</option>
-                                <option value="employees">الموظفين</option>
-                                <option value="maintenance">الصيانة</option>
-                                <option value="sms">الرسائل القصيرة</option>
-                                <option value="notifications">الإشعارات</option>
-                                <option value="audit">التدقيق</option>
-                                <option value="backup">النسخ الاحتياطي</option>
-                                <option value="sync">المزامنة</option>
-                                <option value="ai">الذكاء الاصطناعي</option>
                             </select>
                         </div>
                     </div>
@@ -2087,7 +2067,9 @@
                         <h4 class="screen-section-title"><i class="fas fa-layer-group" aria-hidden="true"></i>بيانات الشاشة</h4>
                         <div class="screen-grid">
                             <div class="form-group"><label class="form-label" for="modalScreenName">اسم الشاشة *</label><input type="text" class="form-input" id="modalScreenName" placeholder="مثال: dashboard" required></div>
-                            <div class="form-group"><label class="form-label" for="modalScreenModule">الوحدة *</label><select class="form-input" id="modalScreenModule" required><option value="">اختر الوحدة</option><option value="users">المستخدمين</option><option value="reports">التقارير</option><option value="settings">الإعدادات</option><option value="permissions">الصلاحيات</option><option value="inventory">المخزون</option><option value="finance">المالية</option><option value="parties">الجهات</option><option value="sales">المبيعات</option><option value="tanks">الخزانات</option><option value="pumps">المضخات</option><option value="vehicles">المركبات</option><option value="drivers">السائقين</option><option value="employees">الموظفين</option><option value="maintenance">الصيانة</option><option value="sms">الرسائل القصيرة</option><option value="notifications">الإشعارات</option><option value="audit">التدقيق</option><option value="backup">النسخ الاحتياطي</option><option value="sync">المزامنة</option><option value="ai">الذكاء الاصطناعي</option></select></div>
+                            <div class="form-group"><label class="form-label" for="modalScreenModule">الوحدة *</label><select class="form-input" id="modalScreenModule" required>
+                                <option value="">اختر الوحدة</option>
+                            </select></div>
                             <div class="form-group"><label class="form-label" for="modalScreenUuid">UUID</label><input type="text" class="form-input readonly-field" id="modalScreenUuid" readonly></div>
                             <div class="form-group"><label class="form-label" for="modalScreenCreatedAt">تاريخ الإنشاء</label><input type="text" class="form-input readonly-field" id="modalScreenCreatedAt" readonly></div>
                             <div class="form-group full-width"><label class="form-label" for="modalScreenDescription">الوصف</label><input type="text" class="form-input" id="modalScreenDescription" placeholder="وصف الشاشة ووظيفتها"></div>
@@ -2414,6 +2396,7 @@
                     allPermissions = Array.isArray(permissionsRes.data) ? permissionsRes.data : [];
                     renderScreensTable();
                     renderModulesTable();
+                    populateModuleSelects();
                     populateScreenSelectForPermissions();
                 } catch (e) {
                     allScreens = [];
@@ -2421,6 +2404,7 @@
                     allPermissions = [];
                     renderScreensTable();
                     renderModulesTable();
+                    populateModuleSelects();
                     populateScreenSelectForPermissions();
                     showToast(e.error || e.message || 'فشل تحميل البيانات من قاعدة البيانات', 'error');
                 } finally {
@@ -2567,6 +2551,35 @@
                 }
             }
 
+            function populateModuleSelects(selectedValue) {
+                const modules = Array.isArray(allModules) ? allModules : [];
+                const sorted = [...modules].sort((a, b) =>
+                    String(a.module_name || a.module_key || '').localeCompare(
+                        String(b.module_name || b.module_key || ''), 'ar')
+                );
+
+                const buildOptions = (current) => {
+                    let html = '<option value="">اختر الوحدة</option>';
+                    sorted.forEach(m => {
+                        const key = m.module_key || m.module_name;
+                        const name = m.module_name_ar || m.module_name || key;
+                        if (!key) return;
+                        const selected = String(current || '') === String(key) ? ' selected' : '';
+                        html += `<option value="${escapeHtml(key)}"${selected}>${escapeHtml(name)}</option>`;
+                    });
+                    if (current && !sorted.some(m =>
+                        String(m.module_key || m.module_name) === String(current))) {
+                        html += `<option value="${escapeHtml(current)}" selected disabled>⚠ ${escapeHtml(current)} (وحدة غير مسجلة)</option>`;
+                    }
+                    return html;
+                };
+
+                const addSel = document.getElementById('screenModule');
+                const modalSel = document.getElementById('modalScreenModule');
+                if (addSel) addSel.innerHTML = buildOptions(selectedValue || '');
+                if (modalSel) modalSel.innerHTML = buildOptions(selectedValue || '');
+            }
+
             /* ============================================================
                11. Modules Table
                ============================================================ */
@@ -2602,6 +2615,7 @@
                     if (!res.success) throw new Error(res.error || res.message || 'فشل تحميل الوحدات');
                     allModules = Array.isArray(res.data) ? res.data : [];
                     renderModulesTable();
+                    populateModuleSelects();
                     showToast('✅ تم تحديث الوحدات', 'success');
                 } catch (e) {
                     showToast(e.error || e.message || 'فشل تحميل الوحدات', 'error');
@@ -2940,7 +2954,7 @@
                 document.getElementById('screenModalTitle').innerHTML = '<i class="fas fa-edit" aria-hidden="true"></i> تعديل شاشة';
                 document.getElementById('editScreenId').value = id;
                 setScreenField('modalScreenName', screen.screen_name || '');
-                setScreenField('modalScreenModule', screen.module || '');
+                populateModuleSelects(screen.module || '');
                 setScreenField('modalScreenDescription', screen.description || '');
                 setScreenField('modalScreenUuid', screen.uuid || '');
                 setScreenField('modalScreenCreatedAt', screen.created_at || '');
@@ -2960,6 +2974,14 @@
                 };
                 if (!data.screen_name || !data.module) {
                     showToast('اسم الشاشة والوحدة مطلوبان', 'error');
+                    return;
+                }
+                const moduleKey = data.module;
+                const moduleExists = (Array.isArray(allModules) ? allModules : []).some(
+                    m => String(m.module_key || m.module_name) === String(moduleKey)
+                );
+                if (!moduleExists) {
+                    showToast('⚠️ الوحدة المختارة غير مسجلة في قاعدة البيانات', 'error');
                     return;
                 }
                 showLoading(true);
@@ -3346,6 +3368,7 @@
                ============================================================ */
             window.loadAllData = loadAllData;
             window.renderScreensTable = renderScreensTable;
+            window.populateModuleSelects = populateModuleSelects;
             window.searchScreens = searchScreens;
             window.performSearch = performSearch;
             window.loadAllScreensData = loadAllScreensData;
