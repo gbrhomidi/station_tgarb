@@ -14,8 +14,8 @@ const main = fs.readFileSync(mainPath, 'utf8');
 const screens = fs.readFileSync(screensPath, 'utf8');
 const menuJson = JSON.parse(fs.readFileSync(menuPath, 'utf8'));
 
-const sidebarMatch = main.match(/const fallbackSidebarData\\s*=\\s*(\\[[\\s\\S]*?\\]);\\s*const fallbackRouteMap\\s*=/);
-const routeMatch = main.match(/const fallbackRouteMap\\s*=\\s*(\\{[\\s\\S]*?\\});\\s*async function loadMenuData/);
+const sidebarMatch = main.match(/const fallbackSidebarData\s*=\s*(\[[\s\S]*?\]);\s*const fallbackRouteMap\s*=/);
+const routeMatch = main.match(/const fallbackRouteMap\s*=\s*(\{[\s\S]*?\});\s*async function loadMenuData/);
 assert.ok(sidebarMatch, 'fallbackSidebarData declaration must exist');
 assert.ok(routeMatch, 'fallbackRouteMap declaration must exist');
 
@@ -34,11 +34,11 @@ assert.ok(menuJson.menu.every(item => typeof item.label === 'string' && item.lab
 assert.ok(menuJson.menu.every(item => Array.isArray(item.children)),
   'every module must define its navigation children');
 
-const screenNameCalls = (screens.match(/getScreenDisplayName\\(/g) || []).length;
+const screenNameCalls = (screens.match(/getScreenDisplayName\(/g) || []).length;
 assert.ok(screenNameCalls >= 7, 'screen display helper must be used across the admin UI');
-assert.match(screens, /function getScreenDisplayName\\(screen\\)/);
-assert.match(screens, /function getModuleDisplayName\\(module\\)/);
-assert.match(screens, /function populateModuleSelects\\(target = 'both'/);
+assert.match(screens, /function getScreenDisplayName\(screen\)/);
+assert.match(screens, /function getModuleDisplayName\(module\)/);
+assert.match(screens, /function populateModuleSelects\(target = 'both'/);
 assert.match(screens, /id="modalScreenNameAr"/);
 assert.match(screens, /target === 'add'/);
 assert.match(screens, /target === 'edit'/);
