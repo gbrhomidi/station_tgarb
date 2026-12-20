@@ -82,8 +82,10 @@ class ScreenModuleV92MigrationTest {
         assertEquals(17, helper.getModules().length())
     }
 
-    @Test fun moduleSeedIsIdempotentAndScreenCountsIncludeZero() {
-        helper.writableDatabase.execSQL("INSERT OR IGNORE INTO modules(module_key,module_name_ar,module_name_en,is_active,sort_order) VALUES('security','الأمان والمصادقة','security',1,0)")
+    @Test fun migrationCanBeReappliedAndScreenCountsIncludeZero() {
+        val migration = helper.javaClass.getDeclaredMethod("migrateV91ToV92", SQLiteDatabase::class.java)
+        migration.isAccessible = true
+        repeat(2) { migration.invoke(helper, helper.writableDatabase) }
         helper.addScreen(JSONObject().put("screen_name","count_test").put("module","security"))
         val rows = helper.getModules()
         assertEquals(17, rows.length())
