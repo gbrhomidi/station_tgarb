@@ -6296,6 +6296,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         fun addScreen(jsonData: String): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
+            // Forward the complete JSON payload, including the additive screen_name_ar field.
             return try { successResponse(db.addScreen(JSONObject(jsonData)), "تم إنشاء الشاشة") } catch (e: Exception) { errorResponse(e.message) }
         }
 
