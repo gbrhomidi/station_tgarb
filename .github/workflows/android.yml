@@ -85,6 +85,7 @@ on:
   push:
     branches:
       - feature/ai-health-sqlite
+      - chore/cloud-dev-environment
 
   workflow_dispatch:
 
