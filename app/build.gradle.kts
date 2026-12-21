@@ -111,8 +111,15 @@ android {
             buildConfigField("boolean", "DEBUG_MODE", "false")
         }
         debug {
-            isMinifyEnabled = false
+            // Keep the CI-delivered Debug APK installable, but apply R8 and
+            // resource shrinking to avoid shipping the full unoptimized graph.
+            isMinifyEnabled = true
+            isShrinkResources = true
             isDebuggable = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("boolean", "DEBUG_MODE", "true")
         }
