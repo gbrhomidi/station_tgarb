@@ -86,14 +86,12 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           sha256sum app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload Debug APK and test reports
+      - name: Upload Debug APK only
         if: success() || failure()
         uses: actions/upload-artifact@v4
         with:
           name: station-debug-${{ github.run_number }}
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/test-results/**/*.xml
-            app/build/reports/tests/**
-          if-no-files-found: warn
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 7
