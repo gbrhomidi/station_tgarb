@@ -19,7 +19,7 @@ android {
         applicationId = "com.aistudio.dieselstationsms.kxmpzq"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
+        versionCode = 6
         versionName = "5.0 Pro"
         buildConfigField("String", "RECAPTCHA_ENTERPRISE_SITE_KEY", "\"${recaptchaEnterpriseSiteKey}\"")
 
