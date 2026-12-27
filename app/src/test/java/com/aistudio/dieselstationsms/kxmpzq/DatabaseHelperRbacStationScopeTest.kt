@@ -90,6 +90,9 @@ class DatabaseHelperRbacStationScopeTest {
             assertTrue("Station-2 DENY must not suppress the station-1 global grant", helper.hasPermission(userId, permission.second, 1))
             assertFalse("Station-2 DENY must override grants in station 2", helper.hasPermission(userId, permission.second, 2))
 
+            // Isolate the group-grant assertions from the earlier direct GRANT/DENY fixtures.
+            db.delete("user_permissions", "user_id=?", arrayOf(userId.toString()))
+
             val groupId = db.insertOrThrow("groups_table", null, ContentValues().apply {
                 put("uuid", UUID.randomUUID().toString())
                 put("group_name", "rbac-station-${UUID.randomUUID().toString().take(12)}")
