@@ -18930,7 +18930,8 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             val arr = data.optJSONArray("permission_ids") ?: throw IllegalArgumentException("قائمة الصلاحيات مطلوبة")
             val groupId = data.optLong("group_id", 0L)
             val screenId = data.optLong("screen_id", 0L)
-            require(groupId > 0L && arr.length() > 0) { "المجموعة وقائمة الصلاحيات مطلوبتان" }
+            val stationId = data.optLong("station_id", 0L)
+            require(groupId > 0L && stationId > 0L && arr.length() > 0) { "المجموعة والمحطة وقائمة الصلاحيات مطلوبة" }
             val ids = linkedSetOf<Long>()
             for (i in 0 until arr.length()) {
                 val id = arr.optLong(i, 0L)
@@ -18959,14 +18960,14 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                         require(linked) { "الصلاحية $permissionId غير مرتبطة بالشاشة المختارة" }
                     }
                     val existingSql = if (screenId > 0L) {
-                        "SELECT 1 FROM group_permissions WHERE group_id = ? AND permission_id = ? AND screen_id = ? AND is_granted = 1 LIMIT 1"
+                        "SELECT 1 FROM group_permissions WHERE group_id = ? AND permission_id = ? AND screen_id = ? AND station_id = ? AND is_granted = 1 LIMIT 1"
                     } else {
-                        "SELECT 1 FROM group_permissions WHERE group_id = ? AND permission_id = ? AND screen_id IS NULL AND is_granted = 1 LIMIT 1"
+                        "SELECT 1 FROM group_permissions WHERE group_id = ? AND permission_id = ? AND screen_id IS NULL AND station_id = ? AND is_granted = 1 LIMIT 1"
                     }
                     val existingArgs = if (screenId > 0L) {
-                        arrayOf(groupId.toString(), permissionId.toString(), screenId.toString())
+                        arrayOf(groupId.toString(), permissionId.toString(), screenId.toString(), stationId.toString())
                     } else {
-                        arrayOf(groupId.toString(), permissionId.toString())
+                        arrayOf(groupId.toString(), permissionId.toString(), stationId.toString())
                     }
                     val alreadyGranted = db.rawQuery(existingSql, existingArgs).use { it.moveToFirst() }
                     if (alreadyGranted) {
@@ -18976,13 +18977,14 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                     val req = JSONObject().apply {
                         put("group_id", groupId)
                         put("permission_id", permissionId)
+                        put("station_id", stationId)
                         if (screenId > 0L) put("screen_id", screenId)
                     }
                     val id = grantGroupPermission(req)
                     require(id > 0L) { "تعذر ربط الصلاحية $permissionId" }
                     val ok = db.rawQuery(
-                        "SELECT 1 FROM group_permissions WHERE id = ? AND group_id = ? AND permission_id = ? AND is_granted = 1",
-                        arrayOf(id.toString(), groupId.toString(), permissionId.toString())
+                        "SELECT 1 FROM group_permissions WHERE id = ? AND group_id = ? AND permission_id = ? AND station_id = ? AND is_granted = 1",
+                        arrayOf(id.toString(), groupId.toString(), permissionId.toString(), stationId.toString())
                     ).use { it.moveToFirst() }
                     require(ok) { "فشل التحقق من ربط الصلاحية $permissionId" }
                     created.put(id)
@@ -19174,11 +19176,37 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             val groupId = data.optLong("group_id", 0L)
             val permId = data.optLong("permission_id", 0L)
             val screenId = data.optLong("screen_id", 0L)
+            val stationId = data.optLong("station_id", 0L)
             require(groupId > 0 && permId > 0) { "المجموعة والصلاحية مطلوبتان" }
-            val existing = db.rawQuery("SELECT id FROM group_permissions WHERE group_id = ? AND permission_id = ? AND (screen_id = ? OR (? = 0 AND screen_id IS NULL))", arrayOf(groupId.toString(), permId.toString(), screenId.toString(), screenId.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+            require(stationId > 0L) { "يجب تحديد المحطة لمنح صلاحية مجموعة؛ لا يُسمح بإنشاء منح عام ضمنياً" }
+            val groupExists = db.rawQuery(
+                "SELECT 1 FROM groups_table WHERE id=? AND is_active=1 AND archived=0 LIMIT 1",
+                arrayOf(groupId.toString())
+            ).use { it.moveToFirst() }
+            require(groupExists) { "المجموعة غير موجودة أو غير نشطة" }
+            val permissionExists = db.rawQuery(
+                "SELECT 1 FROM permissions WHERE id=? AND is_active=1 AND is_deleted=0 LIMIT 1",
+                arrayOf(permId.toString())
+            ).use { it.moveToFirst() }
+            require(permissionExists) { "الصلاحية غير موجودة أو غير نشطة" }
+            if (screenId > 0L) {
+                val linked = db.rawQuery(
+                    "SELECT 1 FROM screen_permissions WHERE screen_id=? AND permission_id=? AND is_granted=1 LIMIT 1",
+                    arrayOf(screenId.toString(), permId.toString())
+                ).use { it.moveToFirst() }
+                require(linked) { "الصلاحية المحددة غير مرتبطة بالشاشة" }
+            }
+            val existing = db.rawQuery(
+                """SELECT id FROM group_permissions
+                   WHERE group_id=? AND permission_id=? AND station_id=?
+                     AND (screen_id=? OR (?=0 AND screen_id IS NULL))
+                   ORDER BY id DESC LIMIT 1""".trimIndent(),
+                arrayOf(groupId.toString(), permId.toString(), stationId.toString(), screenId.toString(), screenId.toString())
+            ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
             val cv = ContentValues().apply {
                 put("group_id", groupId)
                 put("permission_id", permId)
+                put("station_id", stationId)
                 if (screenId > 0) put("screen_id", screenId) else putNull("screen_id")
                 put("is_granted", 1)
             }
@@ -19186,9 +19214,9 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 db.update("group_permissions", cv, "id = ?", arrayOf(existing.toString()))
                 existing
             } else {
-                db.insert("group_permissions", null, cv)
+                db.insertOrThrow("group_permissions", null, cv)
             }
-            if (id > 0) logActivity("system", "grant_group_permission", "ربط مجموعة $groupId بصلاحية $permId")
+            if (id > 0) logActivity("system", "grant_group_permission", "ربط مجموعة $groupId بصلاحية $permId في المحطة $stationId")
             id
         } finally { dbLock.unlock() }
     }
