@@ -852,6 +852,21 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
     }
 
     /**
+     * Adds station scope to the legacy RBAC grant tables without rewriting existing
+     * rows. NULL is deliberately retained for pre-existing grants and continues to
+     * mean a global grant/deny for backward compatibility.
+     */
+    private fun ensureRbacStationScopeSchema(db: SQLiteDatabase) {
+        check(db.inTransaction()) { "RBAC station scope schema requires an active migration transaction" }
+        ensureColumn(db, "user_permissions", "station_id", "INTEGER")
+        ensureColumn(db, "group_permissions", "station_id", "INTEGER")
+        ensureColumn(db, "delegated_permissions", "station_id", "INTEGER")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_user_permissions_user_permission_station ON user_permissions(user_id, permission_id, station_id, is_granted)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_group_permissions_group_permission_station ON group_permissions(group_id, permission_id, station_id, is_granted)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_delegated_permissions_delegate_permission_station ON delegated_permissions(delegate_id, permission_id, station_id, is_active, expires_at)")
+    }
+
+    /**
      * Applies the legacy/open-time compatibility work once during a schema
      * transaction. Failure propagates so SQLiteOpenHelper rolls the migration back.
      */
@@ -911,6 +926,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             ensureScreenPermissionsSchema(db)
             ensureRbacStationManagerSeeded(db)
             ensureRbacScreenFlagsSchema(db)
+            ensureRbacStationScopeSchema(db)
             repairSettlementAccountMappings(db)
         } catch (error: Exception) {
             Log.e(TAG, "Open compatibility schema migration failed", error)
@@ -17362,6 +17378,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                          WHERE denied.user_id = requesting_user.id
                            AND denied.permission_id = p.id
                            AND denied.is_granted = 0
+                           AND (denied.station_id IS NULL OR (? > 0 AND denied.station_id = ?))
                      )
                      AND (
                          EXISTS (
@@ -17392,6 +17409,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                              SELECT 1 FROM user_permissions up
                              WHERE up.user_id = requesting_user.id
                                AND up.permission_id = p.id AND up.is_granted = 1
+                               AND (up.station_id IS NULL OR (? > 0 AND up.station_id = ?))
                          )
                          OR EXISTS (
                              SELECT 1
@@ -17402,17 +17420,26 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                                AND ug.is_active = 1
                                AND g.is_active = 1 AND g.archived = 0
                                AND gp.permission_id = p.id AND gp.is_granted = 1
+                               AND (gp.station_id IS NULL OR (? > 0 AND gp.station_id = ?))
                          )
                          OR EXISTS (
                              SELECT 1 FROM delegated_permissions dp
                              WHERE dp.delegate_id = requesting_user.id
                                AND dp.permission_id = p.id
                                AND dp.is_active = 1
+                               AND (dp.station_id IS NULL OR (? > 0 AND dp.station_id = ?))
                                AND (dp.expires_at IS NULL OR datetime(dp.expires_at) > datetime('now'))
                          )
                      )
                    LIMIT 1""",
-                arrayOf(userId.toString(), code, stationId.toString(), stationId.toString())
+                arrayOf(
+                    userId.toString(), code,
+                    stationId.toString(), stationId.toString(), // scoped DENY
+                    stationId.toString(), stationId.toString(), // role grant
+                    stationId.toString(), stationId.toString(), // user grant
+                    stationId.toString(), stationId.toString(), // group grant
+                    stationId.toString(), stationId.toString()  // delegated grant
+                )
             ).use { it.moveToFirst() }
         } finally { dbLock.unlock() }
     }
