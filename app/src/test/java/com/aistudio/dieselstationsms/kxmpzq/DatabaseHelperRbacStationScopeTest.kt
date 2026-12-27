@@ -89,6 +89,57 @@ class DatabaseHelperRbacStationScopeTest {
             })
             assertTrue("Station-2 DENY must not suppress the station-1 global grant", helper.hasPermission(userId, permission.second, 1))
             assertFalse("Station-2 DENY must override grants in station 2", helper.hasPermission(userId, permission.second, 2))
+
+            val delegateId = db.insertOrThrow("users", null, ContentValues().apply {
+                put("uuid", UUID.randomUUID().toString())
+                put("username", "rbac-delegate-${UUID.randomUUID().toString().take(12)}")
+                put("password_hash", "test-only")
+                put("password_salt", "test-only")
+                put("full_name", "RBAC delegate test")
+                put("role_id", roleId)
+                put("station_id", 1)
+                put("status", "active")
+                put("is_deleted", 0)
+            })
+            val delegationId = helper.grantDelegatedPermission(
+                org.json.JSONObject()
+                    .put("delegator_id", userId)
+                    .put("delegate_id", delegateId)
+                    .put("permission_id", permission.first)
+                    .put("expires_at", "2099-12-31 23:59:59")
+            )
+            assertTrue("A same-station delegation must be persisted", delegationId > 0L)
+            val delegationStation = db.rawQuery(
+                "SELECT station_id FROM delegated_permissions WHERE id=?",
+                arrayOf(delegationId.toString())
+            ).use { c -> assertTrue(c.moveToFirst()); c.getLong(0) }
+            assertEquals("Delegation must carry the station scope", 1L, delegationStation)
+
+            val otherStationDelegateId = db.insertOrThrow("users", null, ContentValues().apply {
+                put("uuid", UUID.randomUUID().toString())
+                put("username", "rbac-cross-station-${UUID.randomUUID().toString().take(12)}")
+                put("password_hash", "test-only")
+                put("password_salt", "test-only")
+                put("full_name", "RBAC cross-station delegate test")
+                put("role_id", roleId)
+                put("station_id", 2)
+                put("status", "active")
+                put("is_deleted", 0)
+            })
+            var crossStationRejected = false
+            try {
+                helper.grantDelegatedPermission(
+                    org.json.JSONObject()
+                        .put("delegator_id", userId)
+                        .put("delegate_id", otherStationDelegateId)
+                        .put("permission_id", permission.first)
+                        .put("expires_at", "2099-12-31 23:59:59")
+                )
+            } catch (_: IllegalArgumentException) {
+                crossStationRejected = true
+            }
+            assertTrue("Cross-station delegation must be rejected", crossStationRejected)
+
             assertEquals("SQLite integrity", "ok", db.rawQuery("PRAGMA integrity_check", null).use { c -> c.moveToFirst(); c.getString(0) })
         } finally {
             DatabaseHelper.closeInstance()
