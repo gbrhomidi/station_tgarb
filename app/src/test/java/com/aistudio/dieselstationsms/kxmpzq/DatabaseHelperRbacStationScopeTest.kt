@@ -1,0 +1,98 @@
+package com.aistudio.dieselstationsms.kxmpzq
+
+import android.content.ContentValues
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class DatabaseHelperRbacStationScopeTest {
+    @Test
+    @Config(sdk = [26])
+    fun userGrantAndDenyRespectStationScopeAndLegacyNullRemainsGlobal() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        DatabaseHelper.closeInstance()
+        context.deleteDatabase(DatabaseHelper.DATABASE_NAME)
+        try {
+            val helper = DatabaseHelper.getInstance(context)
+            val db = helper.writableDatabase
+
+            listOf("user_permissions", "group_permissions", "delegated_permissions").forEach { table ->
+                val columns = mutableSetOf<String>()
+                db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                    val nameIndex = c.getColumnIndexOrThrow("name")
+                    while (c.moveToNext()) columns += c.getString(nameIndex)
+                }
+                assertTrue("$table must have additive station_id scope", "station_id" in columns)
+            }
+
+            val roleId = db.rawQuery(
+                """SELECT id FROM roles
+                   WHERE is_active=1 AND is_deleted=0
+                     AND upper(trim(role_code)) NOT IN ('SUPER_ADMIN','ADMIN','STATION_MANAGER')
+                   ORDER BY id LIMIT 1""",
+                null
+            ).use { c ->
+                assertTrue("A non-privileged role fixture must exist", c.moveToFirst())
+                c.getLong(0)
+            }
+            val permission = db.rawQuery(
+                "SELECT id, permission_code FROM permissions WHERE is_active=1 AND is_deleted=0 ORDER BY id LIMIT 1",
+                null
+            ).use { c ->
+                assertTrue("An active permission fixture must exist", c.moveToFirst())
+                c.getLong(0) to c.getString(1)
+            }
+            val userId = db.insertOrThrow("users", null, ContentValues().apply {
+                put("uuid", UUID.randomUUID().toString())
+                put("username", "rbac-station-${UUID.randomUUID().toString().take(12)}")
+                put("password_hash", "test-only")
+                put("password_salt", "test-only")
+                put("full_name", "RBAC station scope test")
+                put("role_id", roleId)
+                put("station_id", 1)
+                put("status", "active")
+                put("is_deleted", 0)
+            })
+
+            db.insertOrThrow("user_permissions", null, ContentValues().apply {
+                put("user_id", userId)
+                put("permission_id", permission.first)
+                put("is_granted", 1)
+                put("station_id", 2)
+            })
+            assertFalse("A station-2 grant must not authorize station 1", helper.hasPermission(userId, permission.second, 1))
+            assertTrue("A station-2 grant must authorize station 2", helper.hasPermission(userId, permission.second, 2))
+
+            db.delete("user_permissions", "user_id=? AND permission_id=?", arrayOf(userId.toString(), permission.first.toString()))
+            db.insertOrThrow("user_permissions", null, ContentValues().apply {
+                put("user_id", userId)
+                put("permission_id", permission.first)
+                put("is_granted", 1)
+                putNull("station_id")
+            })
+            assertTrue("Legacy NULL-scoped grant remains global for station 1", helper.hasPermission(userId, permission.second, 1))
+            assertTrue("Legacy NULL-scoped grant remains global for station 2", helper.hasPermission(userId, permission.second, 2))
+
+            db.insertOrThrow("user_permissions", null, ContentValues().apply {
+                put("user_id", userId)
+                put("permission_id", permission.first)
+                put("is_granted", 0)
+                put("station_id", 2)
+            })
+            assertTrue("Station-2 DENY must not suppress the station-1 global grant", helper.hasPermission(userId, permission.second, 1))
+            assertFalse("Station-2 DENY must override grants in station 2", helper.hasPermission(userId, permission.second, 2))
+            assertEquals("SQLite integrity", "ok", db.rawQuery("PRAGMA integrity_check", null).use { c -> c.moveToFirst(); c.getString(0) })
+        } finally {
+            DatabaseHelper.closeInstance()
+            context.deleteDatabase(DatabaseHelper.DATABASE_NAME)
+        }
+    }
+}
