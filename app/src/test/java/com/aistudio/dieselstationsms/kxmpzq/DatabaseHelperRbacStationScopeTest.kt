@@ -90,6 +90,26 @@ class DatabaseHelperRbacStationScopeTest {
             assertTrue("Station-2 DENY must not suppress the station-1 global grant", helper.hasPermission(userId, permission.second, 1))
             assertFalse("Station-2 DENY must override grants in station 2", helper.hasPermission(userId, permission.second, 2))
 
+            val groupId = db.insertOrThrow("groups_table", null, ContentValues().apply {
+                put("uuid", UUID.randomUUID().toString())
+                put("group_name", "rbac-station-${UUID.randomUUID().toString().take(12)}")
+                put("is_active", 1)
+                put("archived", 0)
+            })
+            db.insertOrThrow("user_groups", null, ContentValues().apply {
+                put("user_id", userId)
+                put("group_id", groupId)
+                put("is_active", 1)
+            })
+            db.insertOrThrow("group_permissions", null, ContentValues().apply {
+                put("group_id", groupId)
+                put("permission_id", permission.first)
+                putNull("screen_id")
+                put("is_granted", 1)
+                put("station_id", 2)
+            })
+            assertFalse("A station-2 group grant must not authorize station 1", helper.hasPermission(userId, permission.second, 1))
+            assertTrue("A station-2 group grant must authorize station 2", helper.hasPermission(userId, permission.second, 2))
             val delegateId = db.insertOrThrow("users", null, ContentValues().apply {
                 put("uuid", UUID.randomUUID().toString())
                 put("username", "rbac-delegate-${UUID.randomUUID().toString().take(12)}")
