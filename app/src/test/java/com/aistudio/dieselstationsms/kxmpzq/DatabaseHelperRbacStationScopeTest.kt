@@ -16,7 +16,7 @@ import java.util.UUID
 class DatabaseHelperRbacStationScopeTest {
     @Test
     @Config(sdk = [26])
-    fun userGrantAndDenyRespectStationScopeAndLegacyNullRemainsGlobal() {
+    fun userGroupAndDelegatedGrantsRespectStationScopeAndLegacyNullRemainsGlobal() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         DatabaseHelper.closeInstance()
         context.deleteDatabase(DatabaseHelper.DATABASE_NAME)
