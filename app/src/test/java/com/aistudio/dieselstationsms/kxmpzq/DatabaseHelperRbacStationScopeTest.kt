@@ -134,6 +134,8 @@ class DatabaseHelperRbacStationScopeTest {
                 arrayOf(delegationId.toString())
             ).use { c -> assertTrue(c.moveToFirst()); c.getLong(0) }
             assertEquals("Delegation must carry the station scope", 1L, delegationStation)
+            assertTrue("An active delegation must authorize its delegate in the scoped station", helper.hasPermission(delegateId, permission.second, 1))
+            assertFalse("A station-1 delegation must not authorize its delegate in station 2", helper.hasPermission(delegateId, permission.second, 2))
 
             val otherStationDelegateId = db.insertOrThrow("users", null, ContentValues().apply {
                 put("uuid", UUID.randomUUID().toString())
