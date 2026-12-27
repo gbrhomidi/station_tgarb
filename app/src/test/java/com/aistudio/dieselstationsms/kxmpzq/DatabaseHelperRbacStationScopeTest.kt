@@ -110,6 +110,34 @@ class DatabaseHelperRbacStationScopeTest {
             assertTrue("Station-2 DENY must not suppress the station-1 global grant", helper.hasPermission(userId, permission.second, 1))
             assertFalse("Station-2 DENY must override grants in station 2", helper.hasPermission(userId, permission.second, 2))
 
+            // Exercise the public native helper, not only direct SQL inserts:
+            // it must derive and persist the target user's station.
+            val helperGrantUserId = db.insertOrThrow("users", null, ContentValues().apply {
+                put("uuid", UUID.randomUUID().toString())
+                put("username", "rbac-helper-grant-" + UUID.randomUUID().toString().take(12))
+                put("password_hash", "test-only")
+                put("password_salt", "test-only")
+                put("full_name", "RBAC helper grant test")
+                put("role_id", roleId)
+                put("station_id", 2)
+                put("status", "active")
+                put("is_deleted", 0)
+            })
+            val helperGrantId = helper.grantUserPermission(
+                org.json.JSONObject()
+                    .put("user_id", helperGrantUserId)
+                    .put("permission_id", permission.first)
+                    .put("reason", "station-scope regression")
+            )
+            assertTrue("Native helper should create a user grant", helperGrantId > 0L)
+            val helperGrantStation = db.rawQuery(
+                "SELECT station_id FROM user_permissions WHERE id=?",
+                arrayOf(helperGrantId.toString())
+            ).use { c -> assertTrue(c.moveToFirst()); c.getLong(0) }
+            assertEquals("Native helper must persist the user's station", 2L, helperGrantStation)
+            assertFalse("Native helper grant must not leak into station 1", helper.hasPermission(helperGrantUserId, permission.second, 1))
+            assertTrue("Native helper grant must authorize its own station", helper.hasPermission(helperGrantUserId, permission.second, 2))
+
             // Isolate the group-grant assertions from the earlier direct GRANT/DENY fixtures.
             db.delete("user_permissions", "user_id=?", arrayOf(userId.toString()))
 
