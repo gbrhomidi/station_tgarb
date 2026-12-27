@@ -6864,16 +6864,24 @@ fun getDashboardStats(jsonData: String = "{}"): String {
                                 }
                             }
                             "group" -> {
-                                val existingId = sqlDb.rawQuery(
-                                    "SELECT id FROM group_permissions WHERE group_id=? AND permission_id=? AND screen_id=? AND station_id=? ORDER BY id DESC LIMIT 1",
-                                    arrayOf(subjectId.toString(), permissionId.toString(), resolvedScreens.firstOrNull { pair -> pair.second.any { it.first == permissionId } }?.first?.optLong("screen_id", 0L).toString(), stationValue.toString())
-                                ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
                                 val screenForPermission = resolvedScreens.first { pair -> pair.second.any { it.first == permissionId } }.first.optLong("screen_id")
-                                if (existingId > 0L) sqlDb.update("group_permissions", android.content.ContentValues().apply { put("is_granted", desired) }, "id=?", arrayOf(existingId.toString()))
-                                else sqlDb.insertOrThrow("group_permissions", null, android.content.ContentValues().apply {
-                                    put("group_id", subjectId); put("permission_id", permissionId); put("screen_id", screenForPermission)
-                                    put("station_id", stationValue); put("is_granted", desired)
-                                })
+                                val existing = sqlDb.rawQuery(
+                                    "SELECT id, station_id FROM group_permissions WHERE group_id=? AND permission_id=? AND screen_id=? ORDER BY id DESC LIMIT 1",
+                                    arrayOf(subjectId.toString(), permissionId.toString(), screenForPermission.toString())
+                                ).use { c ->
+                                    if (c.moveToFirst()) c.getLong(0) to (if (c.isNull(1)) null else c.getLong(1)) else null
+                                }
+                                if (existing != null) {
+                                    require(existing.second == stationValue) {
+                                        "صلاحية المجموعة موجودة مسبقاً بنطاق محطة مختلف؛ لم يتم تغيير نطاقها"
+                                    }
+                                    sqlDb.update("group_permissions", android.content.ContentValues().apply { put("is_granted", desired) }, "id=?", arrayOf(existing.first.toString()))
+                                } else {
+                                    sqlDb.insertOrThrow("group_permissions", null, android.content.ContentValues().apply {
+                                        put("group_id", subjectId); put("permission_id", permissionId); put("screen_id", screenForPermission)
+                                        put("station_id", stationValue); put("is_granted", desired)
+                                    })
+                                }
                             }
                         }
                     }
