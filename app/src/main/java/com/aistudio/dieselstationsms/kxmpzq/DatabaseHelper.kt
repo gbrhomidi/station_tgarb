@@ -19054,6 +19054,19 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             require(delegatorId != delegateId) { "لا يمكن تفويض الصلاحية إلى نفس المستخدم" }
             require(expiresAt.isNotBlank()) { "تاريخ انتهاء التفويض مطلوب" }
             require(!db.rawQuery("SELECT id FROM users WHERE id IN (?, ?) AND is_deleted = 0", arrayOf(delegatorId.toString(), delegateId.toString())).use { cursor -> var count = 0; while (cursor.moveToNext()) count++; count == 2 }) { "المستخدم المفوض أو المفوض إليه غير صالح" }
+            val stationIds = db.rawQuery(
+                "SELECT id, station_id FROM users WHERE id IN (?, ?)",
+                arrayOf(delegatorId.toString(), delegateId.toString())
+            ).use { cursor ->
+                val byUser = mutableMapOf<Long, Long?>()
+                while (cursor.moveToNext()) byUser[cursor.getLong(0)] = if (cursor.isNull(1)) null else cursor.getLong(1)
+                byUser
+            }
+            val delegatorStationId = stationIds[delegatorId]
+                ?: throw IllegalArgumentException("المفوِّض غير مرتبط بمحطة؛ لا يمكن إنشاء تفويض عام ضمنياً")
+            val delegateStationId = stationIds[delegateId]
+                ?: throw IllegalArgumentException("المفوَّض إليه غير مرتبط بمحطة؛ لا يمكن إنشاء تفويض عام ضمنياً")
+            require(delegatorStationId == delegateStationId) { "يجب أن ينتمي المفوِّض والمفوَّض إليه إلى المحطة نفسها" }
             val delegateRole = db.rawQuery(
                 "SELECT r.role_code FROM users u LEFT JOIN roles r ON r.id = u.role_id WHERE u.id = ? AND u.is_deleted = 0 LIMIT 1",
                 arrayOf(delegateId.toString())
@@ -19084,6 +19097,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 put("delegator_id", delegatorId)
                 put("delegate_id", delegateId)
                 put("permission_id", permissionId)
+                put("station_id", delegatorStationId)
                 if (screenId > 0) put("screen_id", screenId) else putNull("screen_id")
                 put("reason", data.optString("reason").trim())
                 put("expires_at", expiresAt)
