@@ -138,29 +138,9 @@ class DatabaseHelperRbacStationScopeTest {
             assertFalse("Native helper grant must not leak into station 1", helper.hasPermission(helperGrantUserId, permission.second, 1))
             assertTrue("Native helper grant must authorize its own station", helper.hasPermission(helperGrantUserId, permission.second, 2))
 
-            // Isolate the group-grant assertions from the earlier direct GRANT/DENY fixtures.
+            // Isolate group-grant assertions from the earlier direct GRANT/DENY fixtures.
             db.delete("user_permissions", "user_id=?", arrayOf(userId.toString()))
 
-            val groupId = db.insertOrThrow("groups_table", null, ContentValues().apply {
-                put("uuid", UUID.randomUUID().toString())
-                put("group_name", "rbac-station-${UUID.randomUUID().toString().take(12)}")
-                put("is_active", 1)
-                put("archived", 0)
-            })
-            db.insertOrThrow("user_groups", null, ContentValues().apply {
-                put("user_id", userId)
-                put("group_id", groupId)
-                put("is_active", 1)
-            })
-            db.insertOrThrow("group_permissions", null, ContentValues().apply {
-                put("group_id", groupId)
-                put("permission_id", permission.first)
-                putNull("screen_id")
-                put("is_granted", 1)
-                put("station_id", 2)
-            })
-            assertFalse("A station-2 group grant must not authorize station 1", helper.hasPermission(userId, permission.second, 1))
-            assertTrue("A station-2 group grant must authorize station 2", helper.hasPermission(userId, permission.second, 2))
             val groupId = db.insertOrThrow("groups_table", null, ContentValues().apply {
                 put("uuid", UUID.randomUUID().toString())
                 put("group_name", "rbac-station-group-" + UUID.randomUUID().toString().take(8))
