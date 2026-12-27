@@ -6659,6 +6659,22 @@ fun getDashboardStats(jsonData: String = "{}"): String {
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try {
                 val sqlDb = db.readableDatabase
+                val effectiveStationId = when (subjectType) {
+                    "user" -> {
+                        val targetStation = sqlDb.rawQuery(
+                            "SELECT station_id FROM users WHERE id=? AND is_deleted=0 LIMIT 1",
+                            arrayOf(subjectId.toString())
+                        ).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L }
+                        require(targetStation > 0L) { "المستخدم غير مرتبط بمحطة" }
+                        require(stationId == 0L || stationId == targetStation) { "لا يمكن عرض مصفوفة المستخدم خارج محطته" }
+                        targetStation
+                    }
+                    "group" -> {
+                        require(stationId > 0L) { "يجب تحديد المحطة لعرض مصفوفة المجموعة" }
+                        stationId
+                    }
+                    else -> stationId
+                }
                 val rows = JSONArray()
                 val cursor = sqlDb.rawQuery(
                     """SELECT screen_id, station_id, can_read, can_write, can_update, can_delete,
@@ -6669,8 +6685,8 @@ fun getDashboardStats(jsonData: String = "{}"): String {
                     arrayOf(
                         subjectType,
                         subjectId.toString(),
-                        stationId.takeIf { it > 0L }?.toString() ?: "-1",
-                        stationId.takeIf { it > 0L }?.toString() ?: "-1"
+                        effectiveStationId.takeIf { it > 0L }?.toString() ?: "-1",
+                        effectiveStationId.takeIf { it > 0L }?.toString() ?: "-1"
                     )
                 )
                 cursor.use { c ->
