@@ -216,6 +216,49 @@ class DatabaseHelperRbacStationScopeTest {
             }
             assertTrue("Cross-station delegation must be rejected", crossStationRejected)
 
+            // Screen navigation must be resolved by hasPermission, including station scope and DENY.
+            val screenPermissionId = db.insertOrThrow("permissions", null, ContentValues().apply {
+                put("uuid", UUID.randomUUID().toString())
+                put("permission_code", "rbac.scope.test.read." + UUID.randomUUID().toString())
+                put("permission_name", "RBAC scope test read")
+                put("permission_name_ar", "قراءة اختبار نطاق RBAC")
+                put("module", "rbac_scope_test")
+                put("action", "read")
+                put("requires_station", 1)
+                put("is_active", 1)
+                put("is_deleted", 0)
+            })
+            val screenId = db.insertOrThrow("screens", null, ContentValues().apply {
+                put("uuid", UUID.randomUUID().toString())
+                put("screen_name", "rbac-scope-screen-" + UUID.randomUUID().toString().take(10))
+                put("module", "rbac_scope_test")
+                put("is_active", 1)
+                put("archived", 0)
+            })
+            db.insertOrThrow("screen_permissions", null, ContentValues().apply {
+                put("screen_id", screenId)
+                put("permission_id", screenPermissionId)
+                put("is_granted", 1)
+            })
+            db.insertOrThrow("user_permissions", null, ContentValues().apply {
+                put("user_id", userId)
+                put("permission_id", screenPermissionId)
+                put("station_id", 1)
+                put("is_granted", 1)
+            })
+            fun visibleScreen(): Boolean {
+                val visible = helper.getUserScreens(userId)
+                return (0 until visible.length()).any { visible.optJSONObject(it)?.optLong("id") == screenId }
+            }
+            assertTrue("A station-1 read grant must expose its linked screen", visibleScreen())
+            db.insertOrThrow("user_permissions", null, ContentValues().apply {
+                put("user_id", userId)
+                put("permission_id", screenPermissionId)
+                put("station_id", 1)
+                put("is_granted", 0)
+            })
+            assertFalse("An explicit station-1 DENY must hide its linked screen", visibleScreen())
+
             assertEquals("SQLite integrity", "ok", db.rawQuery("PRAGMA integrity_check", null).use { c -> c.moveToFirst(); c.getString(0) })
         } finally {
             DatabaseHelper.closeInstance()
