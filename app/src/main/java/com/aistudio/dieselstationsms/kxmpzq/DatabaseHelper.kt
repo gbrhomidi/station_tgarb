@@ -18841,13 +18841,23 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             val db = writableDatabase
             db.beginTransaction()
             try {
+                val stationId = db.rawQuery(
+                    "SELECT station_id FROM users WHERE id=? AND COALESCE(is_deleted, 0)=0 LIMIT 1",
+                    arrayOf(userId.toString())
+                ).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L }
+                require(stationId > 0L) {
+                    "المستخدم المستهدف غير مرتبط بمحطة؛ لا يمكن إنشاء صلاحية عامة ضمنياً"
+                }
                 val created = JSONArray()
                 var grantedCount = 0
                 var skippedCount = 0
                 for (permissionId in ids) {
                     val alreadyGranted = db.rawQuery(
-                        "SELECT 1 FROM user_permissions WHERE user_id = ? AND permission_id = ? AND is_granted = 1 LIMIT 1",
-                        arrayOf(userId.toString(), permissionId.toString())
+                        """SELECT 1 FROM user_permissions
+                           WHERE user_id=? AND permission_id=? AND is_granted=1
+                             AND (station_id IS NULL OR station_id=?)
+                           LIMIT 1""".trimIndent(),
+                        arrayOf(userId.toString(), permissionId.toString(), stationId.toString())
                     ).use { it.moveToFirst() }
                     if (alreadyGranted) {
                         skippedCount++
