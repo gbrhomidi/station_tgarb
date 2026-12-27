@@ -359,6 +359,10 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             ensureApprovalControlSchema(db)
             ensurePricingV42Schema(db)
             ensureOpenCompatibilitySchema(db)
+            // Re-assert the additive RBAC station columns after the complete fresh-install
+            // schema path has created all RBAC base tables. This is intentionally idempotent
+            // and also protects fresh databases from future compatibility-path reordering.
+            ensureRbacStationScopeSchema(db)
             // V65 -> V66: repair already-installed V65 databases that predate the Phase 1–4 tables.
             // These additive, idempotent ensures preserve existing operational rows and IDs.
             ensurePhase1WetStockSchema(db)
