@@ -133,6 +133,29 @@ class DatabaseHelperRbacStationScopeTest {
             })
             assertFalse("A station-2 group grant must not authorize station 1", helper.hasPermission(userId, permission.second, 1))
             assertTrue("A station-2 group grant must authorize station 2", helper.hasPermission(userId, permission.second, 2))
+            val groupId = db.insertOrThrow("groups_table", null, ContentValues().apply {
+                put("uuid", UUID.randomUUID().toString())
+                put("group_name", "rbac-station-group-" + UUID.randomUUID().toString().take(8))
+                put("is_active", 1)
+                put("archived", 0)
+            })
+            db.insertOrThrow("user_groups", null, ContentValues().apply {
+                put("user_id", userId)
+                put("group_id", groupId)
+                put("is_active", 1)
+            })
+            val groupGrantId = helper.grantGroupPermission(
+                org.json.JSONObject()
+                    .put("group_id", groupId)
+                    .put("permission_id", permission.first)
+                    .put("station_id", 2L)
+            )
+            assertTrue("A station-scoped group grant must be persisted", groupGrantId > 0L)
+            assertFalse("A station-2 group grant must not authorize station 1", helper.hasPermission(userId, permission.second, 1))
+            assertTrue("A station-2 group grant must authorize station 2", helper.hasPermission(userId, permission.second, 2))
+            db.delete("user_permissions", "user_id=? AND permission_id=?", arrayOf(userId.toString(), permission.first.toString()))
+            db.delete("group_permissions", "group_id=? AND permission_id=?", arrayOf(groupId.toString(), permission.first.toString()))
+
             val delegateId = db.insertOrThrow("users", null, ContentValues().apply {
                 put("uuid", UUID.randomUUID().toString())
                 put("username", "rbac-delegate-${UUID.randomUUID().toString().take(12)}")
