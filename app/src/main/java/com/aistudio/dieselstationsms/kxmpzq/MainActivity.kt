@@ -3675,15 +3675,24 @@ class MainActivity : AppCompatActivity() {
             db: DatabaseHelper,
             userId: Long
         ): JSONArray {
-            // Authentication identifies the active session; screen availability is not restricted by user roles.
-            // Database Authority and station scope remain enforced by each data operation.
+            // Default to the secure filtered behavior if the compatibility setting
+            // has not yet been created on an older installation.
+            val filterByRole = db.readableDatabase.rawQuery(
+                "SELECT setting_value FROM settings WHERE setting_key='rbac_filter_screens_by_role' LIMIT 1",
+                null
+            ).use { c -> !c.moveToFirst() || c.getString(0) == "1" }
+            if (filterByRole) return db.getUserScreens(userId)
+
+            // Explicit compatibility escape hatch: retain the former unfiltered
+            // navigation list only when an administrator has set the flag to 0.
             val combined = db.getAllActiveScreens()
             val knownNames = mutableSetOf<String>()
             for (index in 0 until combined.length()) {
                 combined.optJSONObject(index)?.optString("screen_name")?.let { knownNames.add(it) }
             }
-            for (index in 0 until db.getAvailableAssetScreens().length()) {
-                val screen = db.getAvailableAssetScreens().optJSONObject(index) ?: continue
+            val assetScreens = db.getAvailableAssetScreens()
+            for (index in 0 until assetScreens.length()) {
+                val screen = assetScreens.optJSONObject(index) ?: continue
                 val name = screen.optString("screen_name")
                 if (name.isNotBlank() && knownNames.add(name)) combined.put(screen)
             }
