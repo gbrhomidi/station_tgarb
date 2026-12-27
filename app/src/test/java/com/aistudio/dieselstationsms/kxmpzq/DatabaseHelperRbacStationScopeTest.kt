@@ -44,10 +44,30 @@ class DatabaseHelperRbacStationScopeTest {
                 c.getLong(0)
             }
             val permission = db.rawQuery(
-                "SELECT id, permission_code FROM permissions WHERE is_active=1 AND is_deleted=0 ORDER BY id LIMIT 1",
-                null
+                """
+                SELECT p.id, p.permission_code
+                FROM permissions p
+                WHERE p.is_active=1 AND p.is_deleted=0
+                  AND NOT EXISTS (
+                    SELECT 1 FROM role_permissions rp
+                    WHERE rp.role_id=? AND rp.permission_id=p.id AND rp.is_deleted=0
+                      AND CASE p.action
+                        WHEN 'read' THEN rp.can_read
+                        WHEN 'search' THEN rp.can_search
+                        WHEN 'import' THEN rp.can_import
+                        WHEN 'create' THEN rp.can_create
+                        WHEN 'update' THEN rp.can_update
+                        WHEN 'delete' THEN rp.can_delete
+                        WHEN 'export' THEN rp.can_export
+                        WHEN 'print' THEN rp.can_print
+                        WHEN 'approve' THEN rp.can_approve
+                        ELSE 0 END=1
+                  )
+                ORDER BY p.id LIMIT 1
+                """.trimIndent(),
+                arrayOf(roleId.toString())
             ).use { c ->
-                assertTrue("An active permission fixture must exist", c.moveToFirst())
+                assertTrue("An active permission without an inherited role grant must exist", c.moveToFirst())
                 c.getLong(0) to c.getString(1)
             }
             val userId = db.insertOrThrow("users", null, ContentValues().apply {
