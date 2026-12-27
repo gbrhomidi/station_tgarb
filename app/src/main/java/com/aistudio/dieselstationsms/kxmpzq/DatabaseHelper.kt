@@ -17444,95 +17444,79 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
         } finally { dbLock.unlock() }
     }
 
+    /**
+     * Returns only active screens for which the user currently has a read grant.
+     * Permission resolution is delegated to hasPermission so DENY precedence,
+     * privileged-role exceptions, group/delegated grants and station scope stay
+     * consistent with the native authorization path.
+     */
     fun getUserScreens(userId: Long): JSONArray {
+        require(userId > 0L) { "معرف المستخدم غير صالح" }
         dbLock.lock()
         return try {
-            val arr = JSONArray()
             val db = readableDatabase
-            db.rawQuery(
-                "SELECT r.role_code FROM users u JOIN roles r ON u.role_id=r.id WHERE u.id=?",
+            val stationId = db.rawQuery(
+                "SELECT COALESCE(station_id, 0) FROM users WHERE id=? AND COALESCE(is_deleted, 0)=0 LIMIT 1",
                 arrayOf(userId.toString())
-            ).use { roleCursor ->
-                var isAdmin = false
-                if (roleCursor.moveToFirst()) {
-                    val role = roleCursor.getString(0)
-                    isAdmin = role.trim().uppercase() in setOf("SUPER_ADMIN", "ADMIN", "STATION_MANAGER")
-                }
-                val cursor = if (isAdmin) {
-                    db.rawQuery(
+            ).use { c ->
+                if (c.moveToFirst()) c.getLong(0) else return JSONArray()
+            }
+            val result = JSONArray()
+            val screens = db.rawQuery(
+                """
+                SELECT s.id, s.screen_name, s.module, s.description
+                FROM screens s
+                WHERE s.is_active=1 AND s.archived=0
+                ORDER BY s.id
+                """.trimIndent(),
+                null
+            )
+            screens.use { screenCursor ->
+                while (screenCursor.moveToNext()) {
+                    val screenId = screenCursor.getLong(0)
+                    val module = screenCursor.getString(2) ?: continue
+                    if (module.isBlank()) continue
+                    val permissionCodes = db.rawQuery(
                         """
-                        SELECT screen_name, module, description
-                        FROM screens
-                        WHERE is_active=1 AND archived=0
-                        ORDER BY id
-                        """,
-                        null
-                    )
-                } else {
-                    db.rawQuery(
-                        """
-                        SELECT DISTINCT s.screen_name, s.module, s.description
-                        FROM screens s
-                        WHERE s.is_active=1 AND s.archived=0
+                        SELECT p.permission_code
+                        FROM permissions p
+                        WHERE p.module=? AND p.action='read'
+                          AND p.is_active=1 AND p.is_deleted=0
                           AND (
-                            (
-                              s.screen_name IN ('price-lists','price-change-log','promotions','pos','fuel-sales')
-                              AND EXISTS (
-                                SELECT 1
-                                FROM screen_permissions sp
-                                JOIN permissions p ON p.id=sp.permission_id
-                                WHERE sp.screen_id=s.id AND sp.is_granted=1
-                                  AND p.module=s.module AND p.action='read'
-                                  AND p.is_active=1 AND p.is_deleted=0
-                                  AND (
-                                    EXISTS (
-                                      SELECT 1 FROM role_permissions rp
-                                      JOIN users u ON u.role_id=rp.role_id
-                                      WHERE u.id=? AND rp.permission_id=p.id AND rp.is_deleted=0
-                                        AND rp.can_read=1
-                                    )
-                                    OR EXISTS (
-                                      SELECT 1 FROM user_permissions up
-                                      WHERE up.user_id=? AND up.permission_id=p.id AND up.is_granted=1
-                                    )
-                                  )
-                              )
+                            EXISTS (
+                                SELECT 1 FROM screen_permissions sp
+                                WHERE sp.screen_id=? AND sp.permission_id=p.id AND sp.is_granted=1
                             )
-                            OR (
-                              s.screen_name NOT IN ('price-lists','price-change-log','promotions','pos','fuel-sales')
-                              AND EXISTS (
-                                SELECT 1 FROM permissions p
-                                WHERE p.module=s.module AND p.action='read' AND p.is_active=1 AND p.is_deleted=0
-                                  AND (
-                                    EXISTS (
-                                      SELECT 1 FROM role_permissions rp
-                                      JOIN users u ON u.role_id=rp.role_id
-                                      WHERE u.id=? AND rp.permission_id=p.id AND rp.is_deleted=0
-                                    )
-                                    OR EXISTS (
-                                      SELECT 1 FROM user_permissions up
-                                      WHERE up.user_id=? AND up.permission_id=p.id AND up.is_granted=1
-                                    )
-                                  )
-                              )
+                            OR NOT EXISTS (
+                                SELECT 1 FROM screen_permissions sp_any
+                                WHERE sp_any.screen_id=?
                             )
                           )
-                        ORDER BY s.id
-                        """,
-                        arrayOf(userId.toString(), userId.toString(), userId.toString(), userId.toString())
-                    )
-                }
-                cursor.use {
-                    while (it.moveToNext()) {
-                        arr.put(JSONObject().apply {
-                            put("screen_name", it.getString(0))
-                            put("module", it.getString(1))
-                            put("description", it.getString(2))
+                        ORDER BY p.id
+                        """.trimIndent(),
+                        arrayOf(module, screenId.toString(), screenId.toString())
+                    ).use { permissionCursor ->
+                        buildList {
+                            while (permissionCursor.moveToNext()) {
+                                permissionCursor.getString(0)?.takeIf { it.isNotBlank() }?.let(::add)
+                            }
+                        }
+                    }
+                    val allowed = permissionCodes.any { code ->
+                        hasPermission(userId, code, stationId)
+                    }
+                    if (allowed) {
+                        result.put(JSONObject().apply {
+                            put("id", screenId)
+                            put("screen_id", screenId)
+                            put("screen_name", screenCursor.getString(1))
+                            put("module", module)
+                            put("description", screenCursor.getString(3))
                         })
                     }
                 }
             }
-            arr
+            result
         } finally {
             dbLock.unlock()
         }
