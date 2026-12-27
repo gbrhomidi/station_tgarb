@@ -6661,8 +6661,17 @@ fun getDashboardStats(jsonData: String = "{}"): String {
                 val sqlDb = db.readableDatabase
                 val rows = JSONArray()
                 val cursor = sqlDb.rawQuery(
-                    "SELECT screen_id, station_id, can_read, can_write, can_update, can_delete, can_search, can_print, can_export, can_import, can_approve, is_granted FROM screen_flags WHERE subject_type=? AND subject_id=? AND (station_id IS NULL OR station_id=?) ORDER BY screen_id",
-                    arrayOf(subjectType, subjectId.toString(), stationId.takeIf { it > 0L }?.toString() ?: "-1")
+                    """SELECT screen_id, station_id, can_read, can_write, can_update, can_delete,
+                              can_search, can_print, can_export, can_import, can_approve, is_granted
+                       FROM screen_flags
+                       WHERE subject_type=? AND subject_id=? AND (station_id IS NULL OR station_id=?)
+                       ORDER BY screen_id, CASE WHEN station_id=? THEN 1 ELSE 0 END""".trimIndent(),
+                    arrayOf(
+                        subjectType,
+                        subjectId.toString(),
+                        stationId.takeIf { it > 0L }?.toString() ?: "-1",
+                        stationId.takeIf { it > 0L }?.toString() ?: "-1"
+                    )
                 )
                 cursor.use { c ->
                     while (c.moveToNext()) {
