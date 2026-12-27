@@ -19037,7 +19037,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             require(delegatorId > 0L && delegateId > 0L && permissionId > 0L) { "المفوض والمفوض إليه والصلاحية مطلوبة" }
             require(delegatorId != delegateId) { "لا يمكن تفويض الصلاحية إلى نفس المستخدم" }
             require(expiresAt.isNotBlank()) { "تاريخ انتهاء التفويض مطلوب" }
-            require(!db.rawQuery("SELECT id FROM users WHERE id IN (?, ?) AND is_deleted = 0", arrayOf(delegatorId.toString(), delegateId.toString())).use { cursor -> var count = 0; while (cursor.moveToNext()) count++; count == 2 }) { "المستخدم المفوض أو المفوض إليه غير صالح" }
+            require(db.rawQuery("SELECT id FROM users WHERE id IN (?, ?) AND is_deleted = 0", arrayOf(delegatorId.toString(), delegateId.toString())).use { cursor -> var count = 0; while (cursor.moveToNext()) count++; count == 2 }) { "المستخدم المفوض أو المفوض إليه غير صالح" }
             val stationIds = db.rawQuery(
                 "SELECT id, station_id FROM users WHERE id IN (?, ?)",
                 arrayOf(delegatorId.toString(), delegateId.toString())
