@@ -100,7 +100,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
         private const val TAG = "DatabaseHelper"
         private const val DB_NAME = "diesel_station.db"
         const val DATABASE_NAME = DB_NAME
-        const val VERSION = 92
+        const val VERSION = 93
         private const val REVERSIBLE_LEGACY_RETURN_REFERENCE_TYPE = "legacy_return"
 
         private const val HASH_ITERATIONS = 10000
@@ -495,6 +495,9 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             ensurePricingV41Schema(db)
             ensurePricingV42Schema(db)
             ensureOpenCompatibilitySchema(db)
+            // V93 explicitly reasserts additive RBAC station scope for every upgraded
+            // installation, including databases that were already at V92.
+            ensureRbacStationScopeSchema(db)
             ensurePhase1WetStockSchema(db)
             ensurePhase2DryStockSchema(db)
             // V75 movement infrastructure must be installed for upgraded V74 databases.
@@ -4530,6 +4533,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 permission_id INTEGER NOT NULL,
+                station_id INTEGER,
                 is_granted INTEGER DEFAULT 1,
                 reason TEXT,
                 set_by INTEGER,
@@ -4547,6 +4551,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 delegator_id INTEGER NOT NULL,
                 delegate_id INTEGER NOT NULL,
                 permission_id INTEGER NOT NULL,
+                station_id INTEGER,
                 screen_id INTEGER,
                 reason TEXT,
                 expires_at DATETIME,
@@ -4564,6 +4569,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 group_id INTEGER NOT NULL,
                 permission_id INTEGER NOT NULL,
+                station_id INTEGER,
                 screen_id INTEGER,
                 is_granted INTEGER DEFAULT 1,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
