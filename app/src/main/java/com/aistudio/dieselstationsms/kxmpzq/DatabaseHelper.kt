@@ -18773,10 +18773,25 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             val permissionId = data.optLong("permission_id", 0L)
             require(userId > 0 && permissionId > 0) { "المستخدم والصلاحية مطلوبان" }
             val db = writableDatabase
-            val existing = db.rawQuery("SELECT id FROM user_permissions WHERE user_id = ? AND permission_id = ?", arrayOf(userId.toString(), permissionId.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+            val stationId = db.rawQuery(
+                "SELECT station_id FROM users WHERE id=? AND COALESCE(is_deleted, 0)=0 LIMIT 1",
+                arrayOf(userId.toString())
+            ).use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
+            }
+            require(stationId > 0L) {
+                "المستخدم المستهدف غير مرتبط بمحطة؛ لا يمكن إنشاء صلاحية عامة ضمنياً"
+            }
+            val existing = db.rawQuery(
+                """SELECT id FROM user_permissions
+                   WHERE user_id=? AND permission_id=? AND station_id=?
+                   ORDER BY id DESC LIMIT 1""".trimIndent(),
+                arrayOf(userId.toString(), permissionId.toString(), stationId.toString())
+            ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
             val values = ContentValues().apply {
                 put("user_id", userId)
                 put("permission_id", permissionId)
+                put("station_id", stationId)
                 put("is_granted", 1)
                 put("reason", data.optString("reason").trim())
                 if (data.optLong("granted_by", 0L) > 0) put("set_by", data.optLong("granted_by"))
@@ -18805,7 +18820,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 if (actorId > 0) put("created_by", actorId)
                 put("created_at", getCurrentDateTime())
             })
-            logActivity("system", "grant_user_permission", "منح صلاحية $permissionId للمستخدم $userId")
+            logActivity("system", "grant_user_permission", "منح صلاحية $permissionId للمستخدم $userId في المحطة $stationId")
             id
         } finally { dbLock.unlock() }
     }
