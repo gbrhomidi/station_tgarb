@@ -6815,7 +6815,8 @@ fun getDashboardStats(jsonData: String = "{}"): String {
             if (userId != actorId) return errorResponse("غير مصرح بطلب شاشات مستخدم آخر")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try {
-                val enabled = db.readableDatabase.rawQuery("SELECT setting_value FROM settings WHERE setting_key='rbac_filter_screens_by_role' LIMIT 1", null).use { c -> c.moveToFirst() && c.getString(0) == "1" }
+                // Secure filtered mode is the default for installations predating this setting.
+                val enabled = db.readableDatabase.rawQuery("SELECT setting_value FROM settings WHERE setting_key='rbac_filter_screens_by_role' LIMIT 1", null).use { c -> !c.moveToFirst() || c.getString(0) == "1" }
                 if (enabled) dataResponse(db.getUserScreens(userId)) else dataResponse(db.getScreens())
             } catch(e:Exception) { DebugLogger.logException("UserScreens",e); errorResponse(e.message) }
         }
