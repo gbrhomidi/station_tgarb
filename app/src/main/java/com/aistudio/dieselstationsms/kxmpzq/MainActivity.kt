@@ -6361,9 +6361,10 @@ fun getDashboardStats(jsonData: String = "{}"): String {
                 sqlDb.beginTransaction()
                 try {
                     val station = sqlDb.rawQuery("SELECT station_id FROM users WHERE id=?", arrayOf(userId.toString())).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+                        ?: throw IllegalArgumentException("المستخدم المستهدف غير مرتبط بمحطة؛ لا يمكن إنشاء صلاحية عامة ضمنياً")
                     val old = sqlDb.rawQuery("SELECT id,is_granted,reason FROM user_permissions WHERE user_id=? AND permission_id=? ORDER BY id DESC LIMIT 1", arrayOf(userId.toString(), permissionId.toString())).use { c -> if (!c.moveToFirst()) null else JSONObject().put("id", c.getLong(0)).put("is_granted", c.getInt(1)).put("reason", c.getString(2)).toString() }
                     val values = android.content.ContentValues().apply {
-                        put("user_id", userId); put("permission_id", permissionId); put("is_granted", if (granted) 1 else 0)
+                        put("user_id", userId); put("permission_id", permissionId); put("station_id", station); put("is_granted", if (granted) 1 else 0)
                         put("reason", data.optString("reason").trim()); put("set_by", actor)
                         put("set_at", java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date()))
                     }
@@ -6390,13 +6391,14 @@ fun getDashboardStats(jsonData: String = "{}"): String {
                 sqlDb.beginTransaction()
                 try {
                     val station = sqlDb.rawQuery("SELECT station_id FROM users WHERE id=?", arrayOf(userId.toString())).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+                        ?: throw IllegalArgumentException("المستخدم المستهدف غير مرتبط بمحطة؛ لا يمكن إنشاء صلاحية عامة ضمنياً")
                     val seen = linkedSetOf<Long>()
                     for (i in 0 until ids.length()) {
                         val permissionId = ids.optLong(i, 0L); require(permissionId > 0L)
                         if (!seen.add(permissionId)) continue
-                        val exists = sqlDb.rawQuery("SELECT 1 FROM user_permissions WHERE user_id=? AND permission_id=? AND is_granted=1 LIMIT 1", arrayOf(userId.toString(), permissionId.toString())).use { it.moveToFirst() }
+                        val exists = sqlDb.rawQuery("SELECT 1 FROM user_permissions WHERE user_id=? AND permission_id=? AND is_granted=1 AND (station_id IS NULL OR station_id=?) LIMIT 1", arrayOf(userId.toString(), permissionId.toString(), station.toString())).use { it.moveToFirst() }
                         if (exists) { skipped++; continue }
-                        val values = android.content.ContentValues().apply { put("user_id", userId); put("permission_id", permissionId); put("is_granted", 1); put("reason", data.optString("reason")); put("set_by", actor) }
+                        val values = android.content.ContentValues().apply { put("user_id", userId); put("permission_id", permissionId); put("station_id", station); put("is_granted", 1); put("reason", data.optString("reason")); put("set_by", actor) }
                         val rowId = sqlDb.insertOrThrow("user_permissions", null, values)
                         insertPermissionAudit(sqlDb, actor, "user_permission_granted", "user", userId, station, null, JSONObject().put("permission_id", permissionId).put("is_granted", 1).put("record_id", rowId).toString())
                         granted++
