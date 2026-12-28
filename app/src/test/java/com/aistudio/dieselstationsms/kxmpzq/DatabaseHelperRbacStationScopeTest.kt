@@ -25,12 +25,12 @@ class DatabaseHelperRbacStationScopeTest {
             val db = helper.writableDatabase
 
             listOf("user_permissions", "group_permissions", "delegated_permissions").forEach { table ->
-                val columns = mutableSetOf<String>()
-                db.rawQuery("PRAGMA table_info($table)", null).use { c ->
-                    val nameIndex = c.getColumnIndexOrThrow("name")
-                    while (c.moveToNext()) columns += c.getString(nameIndex)
-                }
-                assertTrue("$table must have additive station_id scope", "station_id" in columns)
+                val cursor = db.rawQuery("PRAGMA table_info($table)", null)
+                val cols = mutableListOf<String>()
+                while (cursor.moveToNext()) cols.add(cursor.getString(1))
+                cursor.close()
+                println("ACTUAL_${table.uppercase()}_COLUMNS = $cols")
+                assertTrue("$table must have additive station_id scope", "station_id" in cols)
             }
 
             val roleId = db.rawQuery(
