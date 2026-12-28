@@ -49,7 +49,7 @@ const databaseHelper = fs.readFileSync(path.join(root,
 const mainActivity = fs.readFileSync(path.join(root,
   'app/src/main/java/com/aistudio/dieselstationsms/kxmpzq/MainActivity.kt'), 'utf8');
 
-assert.match(databaseHelper, /const val VERSION = 92/);
+assert.match(databaseHelper, /const val VERSION = 93/);
 assert.match(databaseHelper, /91 -> migrateV91ToV92\(db\)/);
 assert.match(databaseHelper, /fun getScreens\(\): JSONArray/);
 assert.match(databaseHelper, /fun getModules\(\): JSONArray/);
