@@ -23,6 +23,11 @@ class DatabaseHelperRbacStationScopeTest {
         try {
             val helper = DatabaseHelper.getInstance(context)
             val db = helper.writableDatabase
+            println("DB_PATH_TEST = ${db.path}")
+            println("DB_PATH_CTX  = ${context.getDatabasePath(DatabaseHelper.DATABASE_NAME).absolutePath}")
+            println("DB_VERSION   = ${db.version}")
+            println("HELPER_OPEN  = ${db.isOpen}")
+            println("HELPER_SAME  = ${helper === DatabaseHelper.getInstance(context)}")
 
             listOf("user_permissions", "group_permissions", "delegated_permissions").forEach { table ->
                 val cursor = db.rawQuery("PRAGMA table_info($table)", null)
