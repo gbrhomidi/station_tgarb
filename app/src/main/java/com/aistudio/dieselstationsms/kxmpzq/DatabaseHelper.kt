@@ -380,6 +380,9 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             ensureMaintenanceScheduleLifecycleSchema(db)
             ensurePayrollMaintenanceIntegritySchema(db)
             ensurePayrollAdjustmentsSchema(db)
+            // Final invariant check: all RBAC grant tables must carry station scope
+            // after every fresh-install schema owner has completed.
+            ensureRbacStationScopeSchema(db)
             db.setTransactionSuccessful()
             Log.d(TAG, "Database V$VERSION created successfully")
         } finally {
@@ -517,6 +520,8 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             ensurePayrollMaintenanceIntegritySchema(db)
             ensurePayrollAdjustmentsSchema(db)
             ensureAuditLogsAppendOnly(db)
+            // Reassert RBAC station columns after all compatibility schema owners.
+            ensureRbacStationScopeSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()

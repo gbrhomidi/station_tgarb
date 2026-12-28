@@ -32,7 +32,7 @@ class MainActivityPayrollPermissionTest {
         context.deleteDatabase(DatabaseHelper.DATABASE_NAME)
         helper = DatabaseHelper.getInstance(context)
         val db = helper.writableDatabase
-        assertEquals("V92 migration must be active", 92, db.version)
+        assertEquals("V93 migration must be active", 93, db.version)
         val role = db.rawQuery("SELECT role_code FROM roles WHERE id=4 AND is_active=1 AND is_deleted=0", null)
             .use { c -> require(c.moveToFirst()); c.getString(0) }
         assertEquals("CASHIER", role.uppercase())
@@ -90,7 +90,7 @@ class MainActivityPayrollPermissionTest {
         db.version = 89
         DatabaseHelper.closeInstance(context)
         helper = DatabaseHelper.getInstance(context)
-        assertEquals("V92 migration must also run after the V89 legacy fixture", 92, helper.writableDatabase.version)
+        assertEquals("V93 station-scope migration must also run after the V89 legacy fixture", 93, helper.writableDatabase.version)
         MainActivity::class.java.getDeclaredField("dbHelper").apply {
             isAccessible = true
             set(activity, helper)
