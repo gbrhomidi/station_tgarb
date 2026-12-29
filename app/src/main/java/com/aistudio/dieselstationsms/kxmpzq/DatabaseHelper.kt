@@ -320,7 +320,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        println("ONCREATE_CALLED dbPath=${db.path}")
+
         db.beginTransaction()
         try {
             createAllTables(db)
