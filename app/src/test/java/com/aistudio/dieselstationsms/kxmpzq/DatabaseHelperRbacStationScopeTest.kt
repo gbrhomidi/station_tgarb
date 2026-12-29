@@ -24,9 +24,15 @@ class DatabaseHelperRbacStationScopeTest {
             val helper = DatabaseHelper.getInstance(context)
             val db = helper.writableDatabase
             listOf("user_permissions", "group_permissions", "delegated_permissions").forEach { table ->
-                val cursor = db.rawQuery("PRAGMA table_info($table)", null)
+                // Robolectric can return an empty first PRAGMA table_info cursor
+                // while the same open database already exposes the schema. Query the
+                // table-valued pragma directly and keep the station_id assertion strict.
+                val cursor = db.rawQuery(
+                    "SELECT name FROM pragma_table_info(?)",
+                    arrayOf(table)
+                )
                 val cols = mutableListOf<String>()
-                while (cursor.moveToNext()) cols.add(cursor.getString(1))
+                while (cursor.moveToNext()) cols.add(cursor.getString(0))
                 cursor.close()
                 assertTrue("$table must have additive station_id scope", "station_id" in cols)
             }
