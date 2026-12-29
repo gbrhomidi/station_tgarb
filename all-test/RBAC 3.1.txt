@@ -1,0 +1,869 @@
+════════════════════════════════════════════════════════════════════
+وثيقة RBAC 3.1 (النسخة الكاملة المُصحَّحة)
+إعادة هيكلة نظام الأدوار والصلاحيات — محطة أبو أحمد لمشتقات الديزل
+════════════════════════════════════════════════════════════════════
+
+المستودع: https://github.com/gbrhomidi/station_tgarb.git
+
+الفرع : fix/rbac-3.1-hardening 
+
+تاريخ الإصدار: 2026-12-29
+الإصدار: 3.1-corrected (يشمل T-1 → T-25 كاملة + معايير القبول كاملة)
+الحالة: جاهز للتنفيذ بعد موافقة العميل على القرارات السبعة
+نوع الوثيقة: تنفيذ + دفع (Implementation & Push)
+الجهة المنفذة: المهندس المنفذ
+الجهة المُصدِرة: فريق التحليل المعماري
+
+════════════════════════════════════════════════════════════════════
+0. ملخص تنفيذي
+════════════════════════════════════════════════════════════════════
+
+هذه الوثيقة هي الإصدار النهائي المُكتفِي بذاته لخطة إعادة هيكلة
+نظام الأدوار والصلاحيات (RBAC)، مبنية على أربعة استقصاءات متتالية
+كشفت الحقائق التالية:
+
+أ) نطاق النظام:
+   - 95 صلاحية موزعة على 11 مصدر بذور.
+   - 7 أدوار: SUPER_ADMIN, ADMIN, STATION_MANAGER, CASHIER,
+     ACCOUNTANT, SUPERVISOR, ATTENDANT.
+   - 3 أدوار privileged: SUPER_ADMIN, ADMIN, STATION_MANAGER.
+   - 24 + 5 شاشة في جدول screens.
+   - DatabaseHelper.kt = 41,285 سطراً.
+   - 957 @JavascriptInterface (سطح هجوم هائل).
+
+ب) الثغرات الأمنية المؤكدة:
+   - تجاوز STATION_MANAGER: ensureSalesPricingDefaults يعيد كل
+     العلامات السبعة إلى 1 عند كل مسار توافق/ترقية.
+   - ensureTaskPermissions يعيد تفعيل منح موجودة.
+   - 7 دوال group_permissions بلا حارس في WebAppInterface.
+   - 8 مواضع if (!true) + 2 || !true + 3 && true في roles.html.
+   - لا يوجد user_groups → group_permissions بيانات يتيمة.
+   - role_scopes جدول يتيم (يُنشأ ولا يُستخدم).
+   - DENY override غائب (is_granted=0 لا يمنع).
+   - hasPermission لا يفحص station_id/branch_id.
+   - getUserScreens في MainActivity يعيد كل الشاشات لكل المستخدمين.
+
+ج) الهدف:
+   - تحويل شاشة الأدوار من قائمة مسطحة (27+ صلاحية متفرقة) إلى
+     مصفوفة 2D (9 أعلام × شاشات × 5 تبويبات).
+   - إغلاق الثغرات الأمنية المؤكدة.
+   - الحفاظ على التوافق الخلفي مع الصلاحيات الذرية الحالية.
+
+د) التقدير:
+   - 7 مراحل (0 → 6).
+   - 12-16 ساعة عمل.
+   - 25 اختباراً (T-1 → T-25) + 10 معايير قبول.
+
+هـ) خارج النطاق (مشاريع منفصلة):
+   - تدقيق 957 @JavascriptInterface.
+   - تفعيل role_scopes.
+   - دمج field_permissions.
+
+════════════════════════════════════════════════════════════════════
+1. القرارات المعمارية السبعة (النهائية)
+════════════════════════════════════════════════════════════════════
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+القرار 1: getUserScreens في الجسر
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+القرار: إصلاح getScreensForUser في MainActivity ليفلتر حسب المستخدم،
+مع إضافة settings flag للرجوع.
+
+التنفيذ:
+- إضافة getUserScreensFiltered(userId) تستخدم
+  DatabaseHelper.getUserScreens(userId) المُصلَح.
+- إضافة settings flag: rbac_filter_screens_by_role (default: 1).
+  * إذا 0 → سلوك قديم (كل الشاشات).
+  * إذا 1 → سلوك جديد (مفلتر).
+- إصلاح DatabaseHelper.getUserScreens (المسار العام) لفحص
+  action='read' و rp.can_read=1.
+- إصلاح getScreensForUser في MainActivity لتمرير userId للفلترة.
+
+التبرير: يحافظ على السلوك الحالي كخيار، مع إتاحة الإصلاح.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+القرار 2: user_groups
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+القرار: إنشاء user_groups.
+
+التنفيذ: CREATE TABLE user_groups مع UNIQUE(user_id, group_id)
++ FK إلى users و groups_table + indexes.
+
+إضافي:
+- دوال جسر: addUserToGroup, removeUserFromGroup, getUserGroups,
+  getGroupMembers.
+- تبويب فرعي "عضوية المستخدمين" داخل تبويب المجموعات.
+
+التبرير: group_permissions موجود لكنه معطل بدون user_groups.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+القرار 3: STATION_MANAGER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+القرار: يبقى privileged في hasPermission، لكن التهيئة الدورية
+تُعطَّل بعد التشغيل الأول.
+
+التنفيذ:
+- تعديل ensureSalesPricingDefaults بحيث تعمل مرة واحدة فقط
+  (settings flag: rbac_station_manager_seeded_v1).
+- تعديل ensureTaskPermissions بنفس الطريقة.
+- إبقاء STATION_MANAGER في قائمة privileged (لا نغير hasPermission).
+- إضافة DENY override (القرار 6) يسمح بسحب صلاحيات من
+  STATION_MANAGER عبر user_permissions.is_granted=0.
+
+التبرير: يحافظ على السلوك الحالي، يمنع إعادة المنح التلقائي،
+يسمح بالسحب الصريح.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+القرار 4: 9 أعلام + الصلاحيات الشاذة
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+القرار: 4 تبويبات مصفوفات + تبويب 5 "صلاحيات متقدمة".
+
+التنفيذ:
+- المصفوفة الرئيسية (4 تبويبات) تعرض 9 أعلام فقط.
+- الصلاحيات الشاذة (contracts.audit, sales.cancel, payments.reverse,
+  journal.post) → تبويب 5.
+- التبويب 5 يظهر فقط لـ SUPER_ADMIN و ADMIN.
+- التبويب 5 يعرض الصلاحيات الذرية الشاذة (كما في roles.html الحالي).
+
+التبرير: يفصل الشائع عن المتقدم دون فقدان الوظائف.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+القرار 5: field_permissions
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+القرار: يبقى منفصلاً — خارج نطاق هذه الوثيقة.
+
+التنفيذ:
+- لا نلمس field_permissions.
+- لا ندمجه في المصفوفة.
+- يُوثَّق في وثيقة منفصلة لاحقاً.
+
+التبرير: مستوى مختلف (حقول داخل الشاشة). دمجه يعقد المصفوفة.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+القرار 6: DENY override
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+القرار: نضيفه.
+
+التنفيذ:
+- في hasPermission، فحص DENY أولاً:
+  SELECT 1 FROM user_permissions up
+  JOIN permissions p ON p.id=up.permission_id
+  WHERE up.user_id=? AND lower(p.permission_code)=?
+    AND up.is_granted=0 LIMIT 1
+  إذا وُجد → return false.
+- reason إلزامي عند DENY.
+- تسجيل DENY في user_activity_log.
+
+التبرير: يسمح بسحب صلاحية عن مستخدم دون المساس بدوره.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+القرار 7: تفعيل group/delegated/role_scopes
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+القرار: تفعيل group و delegated. تأجيل role_scopes.
+
+التنفيذ:
+- group_permissions: يُفعّل عبر user_groups (القرار 2).
+- delegated_permissions: يُفعّل مع فحص is_active=1
+  AND (expires_at IS NULL OR expires_at > datetime('now')).
+- role_scopes: لا يُفعّل (dead table) — يُترك للوثيقة التالية.
+
+التبرير: group و delegated لهما بيانات كافية. role_scopes غامض.
+
+════════════════════════════════════════════════════════════════════
+2. المتطلبات الوظيفية
+════════════════════════════════════════════════════════════════════
+
+FR-1: 9 أعلام عامة
+     Read, Write, Update, Delete, Search, Print, Export, Import, Approve
+
+FR-2: 5 تبويبات
+- تبويب 1: صلاحيات الأدوار (role × screen × 9 flags).
+- تبويب 2: صلاحيات المستخدمين (user × screen × 9 flags).
+- تبويب 3: صلاحيات المجموعات (group × screen × 9 flags + عضوية).
+- تبويب 4: تفويض مؤقت (delegator → delegatee × screen × 9 flags
+  + expires_at).
+- تبويب 5: صلاحيات متقدمة (Admin فقط).
+
+FR-3: حقل "اختر المستخدم" في تبويب 2
+- يجلب قائمة المستخدمين من SQLite.
+- عند اختيار مستخدم → تُعرض قائمة الشاشات (من getScreensForUser).
+- عند النقر على شاشة → 9 checkboxes فعلية من screen_flags.
+- لا محاكاة — القيم من SQLite.
+
+FR-4: القائمة الجانبية منسوخة من main.html
+- HTML + CSS + JS كاملاً.
+- الحفاظ على 17 مجموعة، المفضلة، الأخيرة، البحث.
+
+FR-5: الحفاظ على التبويبات الأخرى
+- التبويب 3 (المجموعات) يبقى + إضافة إدارة العضوية.
+- التبويب 4 (التفويض) يبقى لكن يُعرض كمصفوفة 9 أعلام.
+
+FR-6: عرض الأعلام باللغة العربية "للعرض فقط"
+- قراءة (can_read)
+- كتابة (can_write)
+- تعديل (can_update)
+- حذف (can_delete)
+- بحث (can_search)
+- طباعة (can_print)
+- تصدير (can_export)
+- استيراد (can_import)
+- اعتماد (can_approve)
+
+════════════════════════════════════════════════════════════════════
+3. المتطلبات التقنية
+════════════════════════════════════════════════════════════════════
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TR-1: قاعدة البيانات
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+3.1.1 user_groups:
+
+CREATE TABLE IF NOT EXISTS user_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    group_id INTEGER NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by INTEGER,
+    UNIQUE(user_id, group_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (group_id) REFERENCES groups_table(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_user_groups_user
+    ON user_groups(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_groups_group
+    ON user_groups(group_id);
+
+3.1.2 screen_flags:
+
+CREATE TABLE IF NOT EXISTS screen_flags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_type TEXT NOT NULL CHECK(subject_type IN ('role','user','group')),
+    subject_id INTEGER NOT NULL,
+    screen_id INTEGER NOT NULL,
+    station_id INTEGER,
+    can_read     INTEGER NOT NULL DEFAULT 0,
+    can_write    INTEGER NOT NULL DEFAULT 0,
+    can_update   INTEGER NOT NULL DEFAULT 0,
+    can_delete   INTEGER NOT NULL DEFAULT 0,
+    can_search   INTEGER NOT NULL DEFAULT 0,
+    can_print    INTEGER NOT NULL DEFAULT 0,
+    can_export   INTEGER NOT NULL DEFAULT 0,
+    can_import   INTEGER NOT NULL DEFAULT 0,
+    can_approve  INTEGER NOT NULL DEFAULT 0,
+    is_granted INTEGER NOT NULL DEFAULT 1,
+    granted_by INTEGER,
+    granted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by INTEGER,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(subject_type, subject_id, screen_id, station_id),
+    FOREIGN KEY (screen_id) REFERENCES screens(id) ON DELETE CASCADE,
+    FOREIGN KEY (station_id) REFERENCES stations(id) ON DELETE CASCADE,
+    FOREIGN KEY (granted_by) REFERENCES users(id),
+    FOREIGN KEY (updated_by) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_screen_flags_subject
+    ON screen_flags(subject_type, subject_id);
+CREATE INDEX IF NOT EXISTS idx_screen_flags_screen
+    ON screen_flags(screen_id);
+CREATE INDEX IF NOT EXISTS idx_screen_flags_station
+    ON screen_flags(station_id);
+
+3.1.3 إضافة can_search و can_import إلى role_permissions:
+
+ALTER TABLE role_permissions ADD COLUMN can_search INTEGER DEFAULT 0;
+ALTER TABLE role_permissions ADD COLUMN can_import INTEGER DEFAULT 0;
+
+3.1.4 إضافة search/import إلى permissions (لكل module نشط):
+
+INSERT OR IGNORE INTO permissions
+    (uuid, permission_code, permission_name, permission_name_ar,
+     module, module_name_ar, action, is_active, is_deleted)
+SELECT
+    'PER-' || UPPER(REPLACE(module, '.', '-')) || '-SEARCH-V1',
+    module || '.search',
+    'Search ' || module,
+    'بحث في ' || module_name_ar,
+    module, module_name_ar, 'search', 1, 0
+FROM (SELECT DISTINCT module, module_name_ar
+      FROM permissions WHERE is_deleted=0);
+
+INSERT OR IGNORE INTO permissions
+    (uuid, permission_code, permission_name, permission_name_ar,
+     module, module_name_ar, action, is_active, is_deleted)
+SELECT
+    'PER-' || UPPER(REPLACE(module, '.', '-')) || '-IMPORT-V1',
+    module || '.import',
+    'Import ' || module,
+    'استيراد ' || module_name_ar,
+    module, module_name_ar, 'import', 1, 0
+FROM (SELECT DISTINCT module, module_name_ar
+      FROM permissions WHERE is_deleted=0);
+
+3.1.5 ربط search/import بالشاشات:
+
+INSERT OR IGNORE INTO screen_permissions (screen_id, permission_id, is_granted)
+SELECT s.id, p.id, 1
+FROM screens s
+JOIN permissions p ON p.module = s.module
+WHERE p.action IN ('search', 'import')
+  AND s.is_active = 1 AND s.archived = 0
+  AND p.is_active = 1 AND p.is_deleted = 0;
+
+3.1.6 ترحيل إلى screen_flags (للأدوار):
+
+INSERT OR IGNORE INTO screen_flags
+    (subject_type, subject_id, screen_id, station_id,
+     can_read, can_write, can_update, can_delete, can_search,
+     can_print, can_export, can_import, can_approve)
+SELECT
+    'role',
+    rp.role_id,
+    s.id,
+    rp.station_id,
+    MAX(CASE WHEN p.action='read'    AND rp.can_read=1    THEN 1 ELSE 0 END),
+    MAX(CASE WHEN p.action='create'  AND rp.can_create=1  THEN 1 ELSE 0 END),
+    MAX(CASE WHEN p.action='update'  AND rp.can_update=1  THEN 1 ELSE 0 END),
+    MAX(CASE WHEN p.action='delete'  AND rp.can_delete=1  THEN 1 ELSE 0 END),
+    MAX(CASE WHEN p.action IN ('search','read')    AND rp.can_read=1    THEN 1 ELSE 0 END),
+    MAX(CASE WHEN p.action='print'   AND rp.can_print=1   THEN 1 ELSE 0 END),
+    MAX(CASE WHEN p.action='export'  AND rp.can_export=1  THEN 1 ELSE 0 END),
+    MAX(CASE WHEN p.action IN ('import','create') AND rp.can_create=1 THEN 1 ELSE 0 END),
+    MAX(CASE WHEN p.action='approve' AND rp.can_approve=1 THEN 1 ELSE 0 END)
+FROM role_permissions rp
+JOIN permissions p ON p.id = rp.permission_id
+JOIN screen_permissions sp ON sp.permission_id = p.id AND sp.is_granted = 1
+JOIN screens s ON s.id = sp.screen_id
+WHERE rp.is_deleted=0 AND p.is_deleted=0 AND p.is_active=1 AND s.is_active=1
+GROUP BY rp.role_id, s.id, rp.station_id;
+
+[نفس النمط لـ user_permissions: subject_type='user', subject_id=up.user_id]
+[نفس النمط لـ group_permissions: subject_type='group', subject_id=gp.group_id]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TR-2: hasPermission المُصلَح
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+fun hasPermission(
+    userId: Long,
+    permissionCode: String,
+    stationId: Long = 0L
+): Boolean {
+    require(userId > 0L) { "معرف المستخدم غير صالح" }
+    val code = permissionCode.trim().lowercase()
+    if (code.isBlank()) return false
+
+    dbLock.lock()
+    return try {
+        val db = readableDatabase
+
+        // 0. DENY override (القرار 6)
+        val hasDeny = db.rawQuery(
+            """SELECT 1 FROM user_permissions up
+               JOIN permissions p ON p.id=up.permission_id
+               WHERE up.user_id=? AND lower(p.permission_code)=?
+                 AND up.is_granted=0 LIMIT 1""",
+            arrayOf(userId.toString(), code)
+        ).use { it.moveToFirst() }
+        if (hasDeny) return false
+
+        // 1. privileged roles
+        val privileged = db.rawQuery(
+            """SELECT 1 FROM users u
+               JOIN roles r ON r.id=u.role_id
+               WHERE u.id=? AND COALESCE(u.status,'active')='active'
+                 AND COALESCE(u.is_deleted,0)=0
+                 AND r.is_active=1 AND r.is_deleted=0
+                 AND upper(trim(r.role_code))
+                     IN ('SUPER_ADMIN','ADMIN','STATION_MANAGER')
+               LIMIT 1""",
+            arrayOf(userId.toString())
+        ).use { it.moveToFirst() }
+        if (privileged) return true
+
+        // 2. role_permissions (مع station_id)
+        val rolePerm = db.rawQuery(
+            """SELECT 1 FROM role_permissions rp
+               JOIN permissions p ON p.id=rp.permission_id
+               JOIN users u ON u.role_id=rp.role_id
+               WHERE u.id=? AND lower(p.permission_code)=?
+                 AND rp.is_deleted=0
+                 AND p.is_active=1 AND p.is_deleted=0
+                 AND (rp.station_id=? OR rp.station_id IS NULL OR ?=0)
+                 AND CASE p.action
+                     WHEN 'read'    THEN rp.can_read
+                     WHEN 'create'  THEN rp.can_create
+                     WHEN 'update'  THEN rp.can_update
+                     WHEN 'delete'  THEN rp.can_delete
+                     WHEN 'search'  THEN rp.can_search
+                     WHEN 'print'   THEN rp.can_print
+                     WHEN 'export'  THEN rp.can_export
+                     WHEN 'import'  THEN rp.can_import
+                     WHEN 'approve' THEN rp.can_approve
+                     ELSE 0 END = 1
+               LIMIT 1""",
+            arrayOf(userId.toString(), code,
+                    stationId.toString(), stationId.toString())
+        ).use { it.moveToFirst() }
+        if (rolePerm) return true
+
+        // 3. user_permissions (is_granted=1)
+        val userPerm = db.rawQuery(
+            """SELECT 1 FROM user_permissions up
+               JOIN permissions p ON p.id=up.permission_id
+               WHERE up.user_id=? AND lower(p.permission_code)=?
+                 AND up.is_granted=1
+                 AND p.is_active=1 AND p.is_deleted=0
+               LIMIT 1""",
+            arrayOf(userId.toString(), code)
+        ).use { it.moveToFirst() }
+        if (userPerm) return true
+
+        // 4. group_permissions (عبر user_groups) — جديد
+        val groupPerm = db.rawQuery(
+            """SELECT 1 FROM group_permissions gp
+               JOIN permissions p ON p.id=gp.permission_id
+               JOIN user_groups ug ON ug.group_id=gp.group_id
+               WHERE ug.user_id=? AND lower(p.permission_code)=?
+                 AND ug.is_active=1 AND gp.is_granted=1
+                 AND p.is_active=1 AND p.is_deleted=0
+               LIMIT 1""",
+            arrayOf(userId.toString(), code)
+        ).use { it.moveToFirst() }
+        if (groupPerm) return true
+
+        // 5. delegated_permissions — جديد
+        val delegated = db.rawQuery(
+            """SELECT 1 FROM delegated_permissions dp
+               JOIN permissions p ON p.id=dp.permission_id
+               WHERE dp.delegate_id=? AND lower(p.permission_code)=?
+                 AND dp.is_active=1
+                 AND (dp.expires_at IS NULL
+                      OR dp.expires_at > datetime('now'))
+                 AND p.is_active=1 AND p.is_deleted=0
+               LIMIT 1""",
+            arrayOf(userId.toString(), code)
+        ).use { it.moveToFirst() }
+        if (delegated) return true
+
+        false
+    } finally {
+        dbLock.unlock()
+    }
+}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TR-3: دوال الجسر الجديدة (داخل WebAppInterface inner class)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+| الدالة | الحارس | ماذا تفعل |
+|---|---|---|
+| getScreenFlagsMatrix(subjectType, subjectId, stationId) | settings.read | جلب المصفوفة |
+| saveScreenFlagsBatch(subjectType, subjectId, flagsJson, stationId) | settings.update | حفظ المصفوفة |
+| hasScreenFlag(userId, screenId, flag) | جلسة | فحص علم واحد |
+| getUserScreensFiltered(userId) | جلسة | شاشات المستخدم (مفلترة) |
+| addUserToGroup(userId, groupId) | settings.update | عضوية |
+| removeUserFromGroup(userId, groupId) | settings.update | إزالة |
+| getUserGroups(userId) | settings.read | مجموعات المستخدم |
+| getGroupMembers(groupId) | settings.read | أعضاء المجموعة |
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TR-4: إصلاحات أمنية إلزامية
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+TR-4.1: إضافة requireIamBridgePermission("settings.update")
+        لكل دوال group_permissions السبعة:
+        - getGroupScreenPermissionIds
+        - getGroupPermissionIds
+        - getGroupPermissions
+        - grantGroupPermission
+        - grantGroupPermissionsBatch
+        - revokeGroupPermissionsBatch
+        - revokeGroupPermission
+
+TR-4.2: إضافة requireIamBridgePermission لكل دوال المستخدمين:
+        - addUser → settings.update
+        - updateUser → settings.update
+        - deleteUser → settings.update
+        - getUsers → settings.read
+        - searchUsers → settings.read
+        - getUsersByRole → settings.read
+
+TR-4.3: حذف كل if (!true) و || !true و && true من roles.html:
+        - 8 مواضع if (!true)
+        - 2 مواضع || !true
+        - 3 مواضع && true
+
+TR-4.4: إضافة DENY override في hasPermission (مدمج في TR-2).
+
+TR-4.5: تعديل ensureSalesPricingDefaults و ensureTaskPermissions
+        لتشغيل مرة واحدة فقط (settings flag).
+
+TR-4.6: إصلاح getUserScreens (المسار العام) لفحص
+        action='read' و rp.can_read=1.
+
+TR-4.7: إصلاح getScreensForUser في MainActivity (القرار 1).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TR-5: الشاشة الجديدة (5 تبويبات)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+| # | التبويب | المكونات |
+|---|---|---|
+| 1 | صلاحيات الأدوار | dropdown دور + dropdown محطة + مصفوفة + زر حفظ |
+| 2 | صلاحيات المستخدمين | dropdown مستخدم + قائمة شاشات + مصفوفة |
+| 3 | صلاحيات المجموعات | dropdown مجموعة + إدارة العضوية + مصفوفة |
+| 4 | تفويض مؤقت | نموذج + مصفوفة مصغرة + جدول تفويضات |
+| 5 | صلاحيات متقدمة | قائمة الصلاحيات الذرية الشاذة (Admin فقط) |
+
+القائمة الجانبية: منسوخة من main.html (HTML + CSS + JS).
+
+CSS المصفوفة:
+- sticky headers
+- responsive (min-width: 900px)
+- أعمدة: الشاشة + 9 أعلام
+
+════════════════════════════════════════════════════════════════════
+4. خطة التنفيذ (7 مراحل، 12-16 ساعة)
+════════════════════════════════════════════════════════════════════
+
+المرحلة 0: حسم القرارات (30 دقيقة)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+- العميل يقرّ القرارات السبعة (موثقة أعلاه).
+- تثبيت settings flags:
+  * rbac_filter_screens_by_role = 1
+  * rbac_station_manager_seeded_v1 = 0
+  * rbac_screen_flags_migrated_v1 = 0
+
+المرحلة 1: البنية التحتية (2 ساعة)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1أ: استخراج كتالوج 95 صلاحية (استخراج أثناء التنفيذ).
+1ب: إنشاء user_groups + screen_flags + indexes.
+1ج: إضافة can_search/can_import إلى role_permissions.
+1د: إضافة search/import إلى permissions (لكل module).
+1هـ: ربط search/import بـ screen_permissions.
+1و: ترحيل 95 صلاحية إلى screen_flags.
+1ز: تعديل ensureSalesPricingDefaults (flag).
+1ح: تعديل ensureTaskPermissions (flag).
+1ط: إصلاح getUserScreens في DatabaseHelper.
+1ي: إصلاح getScreensForUser في MainActivity.
+
+المرحلة 2: hasPermission المُصلَح (1.5 ساعة)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+2أ: DENY override.
+2ب: group_permissions (عبر user_groups).
+2ج: delegated_permissions (مع expires_at).
+2د: station_id filtering.
+2هـ: اختبارات unit.
+
+المرحلة 3: الجسر (2 ساعة)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+3أ: 3 دوال المصفوفة.
+3ب: 4 دوال user_groups.
+3ج: getUserScreensFiltered.
+3د: إصلاح حراسة group_permissions (7 دوال).
+3هـ: إصلاح حراسة دوال المستخدمين (6 دوال).
+
+المرحلة 4: الشاشة (4-5 ساعات)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+4أ: نسخ sidebar من main.html (HTML + CSS + JS).
+4ب: بناء 5 تبويبات.
+4ج: إزالة if (!true) و || !true و && true.
+4د: إضافة CSS للمصفوفة (sticky headers، responsive).
+
+المرحلة 5: الاختبار (2-3 ساعات)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+تنفيذ T-1 → T-25 كاملة (25 اختباراً) — انظر القسم 5.
+التحقق من 10 معايير القبول — انظر القسم 6.
+
+المرحلة 6: الدفع (30 دقيقة)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+6أ: git add -A.
+6ب: git commit -m "feat(rbac): unified screen flags + security fixes".
+6ج: git push origin fix/rbac-3.1-hardening .
+6د: تقرير الاختبار (انظر القسم 11).
+
+════════════════════════════════════════════════════════════════════
+5. خطة الاختبار الكاملة — T-1 → T-25 (حرفياً)
+════════════════════════════════════════════════════════════════════
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5.1 اختبارات قاعدة البيانات (T-1 → T-5)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+| # | الاختبار | المتوقع |
+|---|---|---|
+| T-1 | فتح قاعدة قديمة → ترقية → فحص screen_flags | كل الأدوار/المستخدمين/المجموعات لها صفوف |
+| T-2 | role_id=1 (SUPER_ADMIN) → فحص جميع الأعلام | كلها 1 |
+| T-3 | role_id=4 (CASHIER) → فحص pos.can_read | 1 |
+| T-4 | مستخدم مع user_permissions.is_granted=0 | DENY يمنع |
+| T-5 | تفويض منتهٍ (expires_at < now) | لا يمنح |
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5.2 اختبارات الجسر (T-6 → T-9)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+| # | الاختبار | المتوقع |
+|---|---|---|
+| T-6 | getScreenFlagsMatrix('role', 1, 0) | JSON صحيح |
+| T-7 | saveScreenFlagsBatch بدون settings.update | فشل |
+| T-8 | saveScreenFlagsBatch مع صلاحية | نجاح + تحقق مزدوج |
+| T-9 | group_permissions بدون صلاحية | فشل (بعد الإصلاح) |
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5.3 اختبارات الشاشة (T-10 → T-16)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+| # | الاختبار | المتوقع |
+|---|---|---|
+| T-10 | فتح الشاشة بـ Admin | كل الأزرار مفعلة |
+| T-11 | فتح الشاشة بـ Viewer | الأزرار معطلة (لا if (!true)) |
+| T-12 | اختيار دور → تظهر 9 أعمدة | كل صف له 9 checkboxes |
+| T-13 | تعديل checkbox → حفظ → إعادة تحميل | القيمة محفوظة |
+| T-14 | التبويب 3 (مجموعات) | يعمل |
+| T-15 | التبويب 4 (تفويض) | يعمل مع expires_at |
+| T-16 | القائمة الجانبية | مطابقة لـ main.html |
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5.4 اختبارات الأمان (T-17 → T-18)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+| # | الاختبار | المتوقع |
+|---|---|---|
+| T-17 | مستخدم عادي يحاول saveScreenFlagsBatch مباشرة عبر JS console | فشل (الجسر يحمي) |
+| T-18 | مستخدم عادي يحاول grantGroupPermissionsBatch | فشل (بعد الإصلاح) |
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5.5 اختبارات الميزات الجديدة (T-19 → T-25)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+| # | الاختبار | الإجراء | المتوقع |
+|---|---|---|---|
+| T-19 | DENY override | 1. Admin يمنح user X صلاحية sales.create عبر role. 2. Admin يضيف user_permissions بـ is_granted=0. 3. user X يحاول إنشاء بيع. | ❌ يفشل (DENY يعمل) |
+| T-20 | STATION_MANAGER بعد السحب اليدوي | 1. Admin يسحب users.delete من STATION_MANAGER. 2. يُشغّل مسار التوافق. 3. يفحص hasPermission. | ✅ يبقى مسحوباً (بعد إصلاح TR-4.5) |
+| T-21 | group_permissions عبر user_groups | 1. إنشاء group. 2. إضافة user X للـ group. 3. منح group صلاحية inventory.read. 4. user X يقرأ المخزون. | ✅ يعمل |
+| T-22 | delegated_permissions مع expires_at | 1. Admin يفوض user Y صلاحية reports.export لمدة ساعة. 2. user Y يصدّر. 3. بعد ساعتين، user Y يحاول. | ✅ يعمل أولاً، ❌ يفشل بعد الانتهاء |
+| T-23 | عزل station_id | 1. user X في المحطة 1. 2. user X يحاول الوصول لبيانات المحطة 2. | ❌ يفشل (14 صلاحية requires_station=1) |
+| T-24 | getUserScreens مفلتر | 1. user Viewer (بدون صلاحيات). 2. يستدعي getUserScreensFiltered. | ✅ قائمة فارغة أو شاشات مسموحة فقط |
+| T-25 | الترحيل لا يفقد بيانات | 1. نسخ قاعدة قديمة. 2. تشغيل الترقية. 3. مقارنة عدد الصفوف قبل/بعد. | ✅ كل الصفوف محولة |
+
+════════════════════════════════════════════════════════════════════
+6. معايير القبول العشرة (حرفياً)
+════════════════════════════════════════════════════════════════════
+
+يُعتبر التنفيذ ناجحاً إذا:
+
+1. كل الاختبارات T-1 → T-25 ناجحة.
+
+2. الترحيل لا يفقد أي بيانات (role_permissions, user_permissions,
+   group_permissions تحولت إلى screen_flags).
+
+3. STATION_MANAGER بعد السحب اليدوي يبقى مسحوباً.
+
+4. group_permissions تعمل عبر user_groups.
+
+5. delegated_permissions تعمل مع expires_at.
+
+6. DENY override يعمل.
+
+7. 4 بنود "استخراج أثناء التنفيذ" مكتملة:
+   أ) CSS كامل 604-1015 من main.html
+   ب) 17 دالة sidebar كاملة
+   ج) fallbackSidebarData كامل (17 مجموعة)
+   د) fallbackRouteMap كامل (99 إدخال)
+
+8. لا if (!true) في roles.html.
+
+9. 7 دوال group_permissions محمية:
+   - getGroupScreenPermissionIds
+   - getGroupPermissionIds
+   - getGroupPermissions
+   - grantGroupPermission
+   - grantGroupPermissionsBatch
+   - revokeGroupPermissionsBatch
+   - revokeGroupPermission
+   كل واحدة تستدعي requireIamBridgePermission.
+
+10. 6 دوال المستخدمين محمية:
+    - addUser
+    - updateUser
+    - deleteUser
+    - getUsers
+    - searchUsers
+    - getUsersByRole
+    كل واحدة تستدعي requireIamBridgePermission.
+
+════════════════════════════════════════════════════════════════════
+7. بنود "استخراج أثناء التنفيذ" (4 بنود)
+════════════════════════════════════════════════════════════════════
+
+هذه البنود لم تُستخرج في الاستقصاءات، لكنها ستُستخرج أثناء التنفيذ:
+
+1. CSS كامل 604-1015 من main.html → أثناء المرحلة 4أ.
+2. 17 دالة sidebar → أثناء المرحلة 4أ.
+3. fallbackSidebarData (17 مجموعة) → أثناء المرحلة 4أ.
+4. fallbackRouteMap (99 إدخال) → أثناء المرحلة 4أ.
+
+════════════════════════════════════════════════════════════════════
+8. مشاريع منفصلة (خارج نطاق هذه الوثيقة)
+════════════════════════════════════════════════════════════════════
+
+1. تدقيق 957 @JavascriptInterface → مشروع أمني منفصل.
+2. تفعيل role_scopes → وثيقة لاحقة.
+3. دمج field_permissions → وثيقة لاحقة.
+
+════════════════════════════════════════════════════════════════════
+9. الملفات المستهدفة
+════════════════════════════════════════════════════════════════════
+
+- DatabaseHelper.kt (تعديلات كبيرة)
+- MainActivity.kt (داخل WebAppInterface)
+- roles.html (إعادة هيكلة كاملة)
+- main.html (قراءة فقط — نسخ sidebar)
+- users.html (قراءة فقط — للتحقق)
+
+════════════════════════════════════════════════════════════════════
+10. المخاطر والتحذيرات
+════════════════════════════════════════════════════════════════════
+
+1. DatabaseHelper.kt 41,285 سطراً — أي تعديل يجب أن يكون دقيقاً.
+2. STATION_MANAGER: تغيير سلوكي — يجب اختبار أن العمليات الحالية
+   لا تزال تعمل.
+3. الترحيل: يجب اختباره على نسخة قاعدة قديمة قبل الدفع.
+4. لا تحذف أي صلاحية ذرية — فقط أضف search/import.
+5. لا تغير permission_code الحالية — قد تكسر كوداً قائماً.
+6. احتفظ بالتوافق الخلفي — الكود القديم يجب أن يعمل.
+7. إذا واجهت تعارضاً في STATION_MANAGER، أبلغ قبل التعديل.
+8. لا تلمس field_permissions (خارج النطاق).
+9. لا تفعل role_scopes (خارج النطاق).
+10. 4 بنود "استخراج أثناء التنفيذ" لا تُنسى — تُستخرج في المرحلة 4أ.
+
+════════════════════════════════════════════════════════════════════
+11. آلية التسليم
+════════════════════════════════════════════════════════════════════
+
+11.1 صيغة الـ Commit:
+
+feat(rbac): unified screen flags + security fixes
+
+- Add user_groups + screen_flags + indexes
+- Add can_search/can_import to role_permissions
+- Add search/import atomic permissions for all modules
+- Migrate 95 permissions to screen_flags
+- Fix hasPermission: DENY override + group + delegated + station_id
+- Fix ensureSalesPricingDefaults/ensureTaskPermissions (flag once)
+- Fix getUserScreens/getScreensForUser (filter by user)
+- Add 8 bridge functions (matrix + user_groups + filtered)
+- Add requireIamBridgePermission to 7 group + 6 user functions
+- Rewrite roles.html: 5 tabs with 2D matrices
+- Copy sidebar design from main.html
+- Remove all if (!true) from roles.html
+- Add flags matrix CSS (sticky, responsive)
+
+Closes: #RBAC-redesign
+Tested: T-1 to T-25
+
+11.2 التقرير النهائي (نموذج):
+
+════════════════════════════════════════════════════════════════════
+تقرير اختبار إعادة هيكلة نظام الأدوار والصلاحيات
+════════════════════════════════════════════════════════════════════
+
+## معلومات أساسية
+- الفرع: fix/rbac-3.1-hardening 
+- الالتزام: [SHA بعد الدفع]
+- تاريخ التنفيذ: [YYYY-MM-DD]
+- المهندس المنفذ: [الاسم]
+
+## 1. نتائج الاختبارات
+
+### T-1 → T-18 (الاختبارات القديمة)
+| # | الوصف | النتيجة | ملاحظات |
+|---|---|---|---|
+| T-1 | فتح قاعدة قديمة → ترقية | ✅/❌ | |
+| T-2 | role_id=1 فحص جميع الأعلام | ✅/❌ | |
+| T-3 | role_id=4 فحص pos.can_read | ✅/❌ | |
+| T-4 | DENY override | ✅/❌ | |
+| T-5 | تفويض منتهٍ | ✅/❌ | |
+| T-6 | getScreenFlagsMatrix | ✅/❌ | |
+| T-7 | saveScreenFlagsBatch بدون صلاحية | ✅/❌ | |
+| T-8 | saveScreenFlagsBatch مع صلاحية | ✅/❌ | |
+| T-9 | group_permissions بدون صلاحية | ✅/❌ | |
+| T-10 | فتح الشاشة بـ Admin | ✅/❌ | |
+| T-11 | فتح الشاشة بـ Viewer | ✅/❌ | |
+| T-12 | 9 أعمدة تظهر | ✅/❌ | |
+| T-13 | حفظ checkbox | ✅/❌ | |
+| T-14 | تبويب المجموعات | ✅/❌ | |
+| T-15 | تبويب التفويض | ✅/❌ | |
+| T-16 | القائمة الجانبية | ✅/❌ | |
+| T-17 | مستخدم عادي saveScreenFlagsBatch | ✅/❌ | |
+| T-18 | مستخدم عادي grantGroupPermissionsBatch | ✅/❌ | |
+
+### T-19 → T-25 (الاختبارات الجديدة)
+| # | الوصف | النتيجة | ملاحظات |
+|---|---|---|---|
+| T-19 | DENY override كامل | ✅/❌ | |
+| T-20 | STATION_MANAGER بعد السحب | ✅/❌ | |
+| T-21 | group عبر user_groups | ✅/❌ | |
+| T-22 | delegated مع expires_at | ✅/❌ | |
+| T-23 | عزل station_id | ✅/❌ | |
+| T-24 | getUserScreensFiltered | ✅/❌ | |
+| T-25 | الترحيل لا يفقد بيانات | ✅/❌ | |
+
+## 2. معايير القبول العشرة
+| # | المعيار | النتيجة | الدليل |
+|---|---|---|---|
+| 1 | كل T-1 → T-25 ناجحة | ✅/❌ | |
+| 2 | الترحيل لا يفقد بيانات | ✅/❌ | عدد الصفوف قبل/بعد |
+| 3 | STATION_MANAGER بعد السحب | ✅/❌ | |
+| 4 | group عبر user_groups | ✅/❌ | |
+| 5 | delegated مع expires_at | ✅/❌ | |
+| 6 | DENY override | ✅/❌ | |
+| 7 | 4 بنود "استخراج أثناء التنفيذ" | ✅/❌ | CSS + 17 دالة + fallbackSidebarData + fallbackRouteMap |
+| 8 | لا if (!true) في roles.html | ✅/❌ | grep -n "!true" roles.html = 0 نتائج |
+| 9 | 7 دوال group_permissions محمية | ✅/❌ | grep requireIamBridgePermission |
+| 10 | 6 دوال المستخدمين محمية | ✅/❌ | grep requireIamBridgePermission |
+
+## 3. الترحيل
+- عدد الصلاحيات قبل: [N]
+- عدد الصلاحيات بعد: [N]
+- عدد صفوف role_permissions قبل: [N]
+- عدد صفوف screen_flags بعد: [N]
+- نسبة النجاح: [%]
+
+## 4. الملفات المعدلة
+| الملف | الأسطر المضافة | الأسطر المحذوفة |
+|---|---|---|
+| DatabaseHelper.kt | [N] | [N] |
+| MainActivity.kt | [N] | [N] |
+| roles.html | [N] | [N] |
+
+## 5. الانحرافات عن الوثيقة
+| # | البند | الانحراف | التبرير |
+|---|---|---|---|
+| 1 | ... | ... | ... |
+
+## 6. لقطات شاشة
+[إن أمكن — مرفقة]
+
+## 7. توصية نهائية
+[هل النظام جاهز للإنتاج؟ نعم/لا + الشروط]
+
+════════════════════════════════════════════════════════════════════
+نهاية وثيقة التنفيذ 3.1 (النسخة الكاملة المُصحَّحة)
+════════════════════════════════════════════════════════════════════
