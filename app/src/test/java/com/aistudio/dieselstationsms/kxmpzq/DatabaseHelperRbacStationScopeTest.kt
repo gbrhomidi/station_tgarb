@@ -24,18 +24,6 @@ class DatabaseHelperRbacStationScopeTest {
             val helper = DatabaseHelper.getInstance(context)
             val db = helper.writableDatabase
             listOf("user_permissions", "group_permissions", "delegated_permissions").forEach { table ->
-                val t1 = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table))
-                t1.close()
-                val t2 = db.rawQuery("SELECT name FROM pragma_table_info(?)", arrayOf(table))
-                val altCols = mutableListOf<String>()
-                while (t2.moveToNext()) altCols.add(t2.getString(0))
-                t2.close()
-                try {
-                    val t3 = db.rawQuery("SELECT COUNT(*) FROM $table", null)
-                    t3.moveToFirst()
-                    t3.close()
-                } catch (e: Exception) {
-                }
                 val cursor = db.rawQuery("PRAGMA table_info($table)", null)
                 val cols = mutableListOf<String>()
                 while (cursor.moveToNext()) cols.add(cursor.getString(1))
