@@ -23,6 +23,7 @@ class DatabaseHelperRbacStationScopeTest {
         try {
             val helper = DatabaseHelper.getInstance(context)
             val db = helper.writableDatabase
+            println("DB_IDENTITY_AT_OPEN = ${System.identityHashCode(db)}")
             println("DB_PATH_TEST = ${db.path}")
             println("DB_PATH_CTX  = ${context.getDatabasePath(DatabaseHelper.DATABASE_NAME).absolutePath}")
             println("DB_VERSION   = ${db.version}")
@@ -30,6 +31,25 @@ class DatabaseHelperRbacStationScopeTest {
             println("HELPER_SAME  = ${helper === DatabaseHelper.getInstance(context)}")
 
             listOf("user_permissions", "group_permissions", "delegated_permissions").forEach { table ->
+                println("DB_IDENTITY_NOW = ${System.identityHashCode(db)}")
+                println("DB_IS_OPEN = ${db.isOpen}")
+                println("DB_READONLY = ${db.isReadOnly}")
+                val t1 = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table))
+                println("SQLITE_MASTER_HAS_USER_PERMISSIONS = ${t1.moveToFirst()}")
+                t1.close()
+                val t2 = db.rawQuery("SELECT name FROM pragma_table_info(?)", arrayOf(table))
+                val altCols = mutableListOf<String>()
+                while (t2.moveToNext()) altCols.add(t2.getString(0))
+                t2.close()
+                println("ALT_PRAGMA_COLUMNS = $altCols")
+                try {
+                    val t3 = db.rawQuery("SELECT COUNT(*) FROM $table", null)
+                    t3.moveToFirst()
+                    println("SELECT_FROM_USER_PERMISSIONS_OK = ${t3.getInt(0)}")
+                    t3.close()
+                } catch (e: Exception) {
+                    println("SELECT_FROM_USER_PERMISSIONS_FAILED = ${e.message}")
+                }
                 val cursor = db.rawQuery("PRAGMA table_info($table)", null)
                 val cols = mutableListOf<String>()
                 while (cursor.moveToNext()) cols.add(cursor.getString(1))
