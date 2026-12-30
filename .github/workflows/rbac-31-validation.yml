@@ -49,13 +49,27 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --version
 
-      - name: Run RBAC station-scope regression and all unit tests
+      - name: Run RBAC station-scope regression, all unit tests, and assemble Debug APK
         run: |
           set -euo pipefail
-          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
-
-      - name: Assemble Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          run_gradle_with_429_retry() {
+            local attempt=1 status=0 log_file
+            while [ "$attempt" -le 3 ]; do
+              log_file="$RUNNER_TEMP/gradle-429-attempt-${attempt}.log"
+              set +e
+              ./gradlew "$@" 2>&1 | tee "$log_file"
+              status=${PIPESTATUS[0]}
+              set -e
+              if [ "$status" -eq 0 ]; then return 0; fi
+              if [ "$attempt" -ge 3 ] || ! grep -Eiq 'HTTP[[:space:]]*429|status code 429|429 Too Many Requests|Too Many Requests' "$log_file"; then return "$status"; fi
+              echo "::warning::Maven Central returned HTTP 429; retrying Gradle (attempt $((attempt + 1))/3)."
+              sleep $((15 * attempt))
+              attempt=$((attempt + 1))
+            done
+            return "$status"
+          }
+          run_gradle_with_429_retry :app:testDebugUnitTest --no-daemon --stacktrace
+          run_gradle_with_429_retry :app:assembleDebug --no-daemon --stacktrace
 
       - name: Verify test report and APK
         if: always()

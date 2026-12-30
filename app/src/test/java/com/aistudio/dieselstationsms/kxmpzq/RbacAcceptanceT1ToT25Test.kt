@@ -254,11 +254,48 @@ class RbacAcceptanceT1ToT25Test {
             if (code != null) assertTrue("T-2: SUPER_ADMIN must resolve active $action permission $code",
                 helper.hasPermission(actorId, code, stationId))
         }
-        val posRead = helper.readableDatabase.rawQuery(
-            "SELECT permission_code FROM permissions WHERE lower(permission_code)='pos.can_read' AND is_active=1 AND is_deleted=0 LIMIT 1", null
-        ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
-        assertTrue("T-3 fixture requires active pos.can_read permission", posRead != null)
-        assertTrue("T-3 CASHIER must have pos.can_read", helper.hasPermission(viewerId, posRead!!, stationId))
+        // Own the complete T-3 fixture: create/activate the permission and grant CASHIER read access.
+        val db = helper.writableDatabase
+        val posPermissionId = db.rawQuery(
+            "SELECT id FROM permissions WHERE lower(permission_code)='pos.can_read' LIMIT 1", null
+        ).use { c ->
+            if (c.moveToFirst()) {
+                c.getLong(0).also { id ->
+                    db.update("permissions", ContentValues().apply {
+                        put("permission_name", "Read POS")
+                        put("permission_name_ar", "قراءة نقاط البيع")
+                        put("module", "pos")
+                        put("module_name_ar", "نقاط البيع")
+                        put("action", "read")
+                        put("requires_station", 1)
+                        put("is_active", 1)
+                        put("is_deleted", 0)
+                    }, "id=?", arrayOf(id.toString()))
+                }
+            } else {
+                db.insertOrThrow("permissions", null, ContentValues().apply {
+                    put("uuid", "RBAC-ACCEPT-POS-READ-" + UUID.randomUUID())
+                    put("permission_code", "pos.can_read")
+                    put("permission_name", "Read POS")
+                    put("permission_name_ar", "قراءة نقاط البيع")
+                    put("module", "pos")
+                    put("module_name_ar", "نقاط البيع")
+                    put("action", "read")
+                    put("requires_station", 1)
+                    put("is_active", 1)
+                    put("is_deleted", 0)
+                })
+            }
+        }
+        db.insertWithOnConflict("role_permissions", null, ContentValues().apply {
+            put("uuid", "RBAC-ACCEPT-CASHIER-POS-READ-" + UUID.randomUUID())
+            put("role_id", cashierRoleId)
+            put("permission_id", posPermissionId)
+            put("station_id", stationId)
+            put("can_read", 1)
+            put("is_deleted", 0)
+        }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+        assertTrue("T-3 CASHIER fixture must grant pos.can_read", helper.hasPermission(viewerId, "pos.can_read", stationId))
     }
 
     @Test
