@@ -1,0 +1,267 @@
+package com.aistudio.dieselstationsms.kxmpzq
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.test.core.app.ApplicationProvider
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+/**
+ * RBAC 3.1 acceptance coverage added without changing production behavior.
+ *
+ * Existing coverage is intentionally reused:
+ * T-1/T-25: DatabaseHelperRbacV87MigrationTest.v87CreatesTwelvePermissionsFourScreensAndIdempotentBindingsWithoutRoleGrants
+ * T-3/T-4/T-20/T-21/T-23: DatabaseHelperRbacStationScopeTest.userGroupAndDelegatedGrantsRespectStationScopeAndLegacyNullRemainsGlobal
+ * T--19: MainActivityContractsPermissionTest.t_c_5...t_c_16 (real bridge operations, denial and audit)
+ *
+ * T-15 deviation (documented, not implemented):
+ * delegated_permissions has 0 flag columns; T-15 deferred per RBAC 3.1 doc line 190; deviation documented.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class RbacAcceptanceT1ToT25Test {
+    private lateinit var context: Context
+    private lateinit var helper: DatabaseHelper
+    private lateinit var activity: MainActivity
+    private lateinit var bridge: MainActivity.WebAppInterface
+    private var stationId = 1L
+    private var actorId = 0L
+    private var viewerId = 0L
+    private var cashierRoleId = 0L
+    private lateinit var prefsName: String
+    private lateinit var token: String
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        DatabaseHelper.closeInstance()
+        context.deleteDatabase(DatabaseHelper.DATABASE_NAME)
+        helper = DatabaseHelper.getInstance(context)
+        val db = helper.writableDatabase
+        cashierRoleId = roleId("CASHIER")
+        val superAdminRoleId = roleId("SUPER_ADMIN")
+        actorId = insertUser(superAdminRoleId, "rbac-accept-admin")
+        viewerId = insertUser(cashierRoleId, "rbac-accept-viewer")
+        token = "rbac-accept-session-" + UUID.randomUUID()
+        assertTrue(helper.createUserSession(actorId, token, "2099-12-31 23:59:59") > 0L)
+
+        activity = MainActivity()
+        ContextWrapper::class.java.getDeclaredField("mBase").apply {
+            isAccessible = true
+            set(activity, context)
+        }
+        MainActivity::class.java.getDeclaredField("dbHelper").apply {
+            isAccessible = true
+            set(activity, helper)
+        }
+        MainActivity::class.java.getDeclaredField("geminiHelper").apply {
+            isAccessible = true
+            set(activity, GeminiAIHelper(context))
+        }
+        prefsName = "rbac_acceptance_" + UUID.randomUUID()
+        activity.sharedPrefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        activity.sharedPrefs.edit().clear()
+            .putString("auth_token", token)
+            .putLong("user_id", actorId)
+            .commit()
+        bridge = activity.WebAppInterface(context, activity)
+        assertEquals(93, db.version)
+    }
+
+    @After
+    fun tearDown() {
+        DatabaseHelper.closeInstance()
+        context.deleteDatabase(DatabaseHelper.DATABASE_NAME)
+        if (::prefsName.isInitialized) {
+            context.getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    @Test
+    fun t02_superAdminHasPrivilegedPermissionAndStillHonorsExplicitDeny() {
+        val code = activePermissionCode()
+        assertTrue("SUPER_ADMIN privileged permission baseline", helper.hasPermission(actorId, code, stationId))
+        val permissionId = permissionId(code)
+        helper.writableDatabase.insertOrThrow("user_permissions", null, ContentValues().apply {
+            put("user_id", actorId)
+            put("permission_id", permissionId)
+            put("station_id", stationId)
+            put("is_granted", 0)
+        })
+        assertFalse("Explicit DENY must override SUPER_ADMIN bypass", helper.hasPermission(actorId, code, stationId))
+    }
+
+    @Test
+    fun t05_t22_delegationExpiresAtBoundary() {
+        val code = activePermissionCode()
+        val permissionId = permissionId(code)
+        val delegateId = insertUser(cashierRoleId, "rbac-expiry-delegate")
+        val db = helper.writableDatabase
+        val grantId = db.insertOrThrow("delegated_permissions", null, ContentValues().apply {
+            put("uuid", UUID.randomUUID().toString())
+            put("delegator_id", actorId)
+            put("delegate_id", delegateId)
+            put("permission_id", permissionId)
+            put("station_id", stationId)
+            put("expires_at", "2099-12-31 23:59:59")
+            put("is_active", 1)
+        })
+        assertTrue("T-5/T-22: delegation before expires_at", helper.hasPermission(delegateId, code, stationId))
+        db.update("delegated_permissions", ContentValues().apply {
+            put("expires_at", "2000-01-01 00:00:00")
+        }, "id=?", arrayOf(grantId.toString()))
+        assertFalse("T-5/T-22: delegation after expires_at", helper.hasPermission(delegateId, code, stationId))
+    }
+
+    @Test
+    fun t06_t08_t13_screenFlagsBridgeRoundTripsPersistedValue() {
+        val db = helper.writableDatabase
+        val target = db.rawQuery(
+            """SELECT s.id FROM screens s
+               JOIN screen_permissions sp ON sp.screen_id=s.id AND sp.is_granted=1
+               JOIN permissions p ON p.id=sp.permission_id
+               WHERE s.is_active=1 AND s.archived=0 AND p.is_active=1 AND p.is_deleted=0
+               ORDER BY s.id LIMIT 1""", null
+        ).use { c -> assertTrue("Active screen with linked permission required", c.moveToFirst()); c.getLong(0) }
+        val flag = JSONObject().apply {
+            put("screen_id", target)
+            put("is_granted", true)
+            put("can_read", true)
+            put("can_write", false)
+            put("can_update", false)
+            put("can_delete", false)
+            put("can_search", false)
+            put("can_print", false)
+            put("can_export", false)
+            put("can_import", false)
+            put("can_approve", false)
+        }
+        val payload = JSONObject().put("flags", JSONArray().put(flag)).toString()
+        val saved = JSONObject(bridge.saveScreenFlagsBatch("role", cashierRoleId, payload, stationId))
+        assertTrue("T-8 save must succeed: $saved", saved.optBoolean("success"))
+        val reloaded = JSONObject(bridge.getScreenFlagsMatrix("role", cashierRoleId, stationId))
+        assertTrue("T-6 matrix response must be valid JSON success: $reloaded", reloaded.optBoolean("success"))
+        val rows = reloaded.optJSONArray("data") ?: JSONArray()
+        val persisted = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            .firstOrNull { it.optLong("screen_id") == target }
+        assertTrue("T-13 saved screen row must be returned after reload", persisted != null)
+        assertTrue("T-13 actual can_read value must survive reload", persisted!!.optBoolean("can_read"))
+        assertFalse("T-13 actual can_write value must survive reload", persisted.optBoolean("can_write"))
+    }
+
+    @Test
+    fun t07_t09_t17_unauthorizedBridgeCallsAreRejectedWithoutWrites() {
+        val db = helper.writableDatabase
+        val groupId = db.insertOrThrow("groups_table", null, ContentValues().apply {
+            put("uuid", UUID.randomUUID().toString())
+            put("group_name", "rbac-accept-unauthorized-" + UUID.randomUUID().toString().take(8))
+            put("is_active", 1)
+            put("archived", 0)
+        })
+        val permission = permissionId(activePermissionCode())
+        val flags = JSONObject().put("flags", JSONArray().put(JSONObject()
+            .put("screen_id", firstActiveScreenId())
+            .put("is_granted", true)
+            .put("can_read", true)).toString()
+        val before = scalar("SELECT COUNT(*) FROM group_permissions WHERE group_id=?", groupId)
+        activity.sharedPrefs.edit().putString("auth_token", createSessionFor(viewerId)).putLong("user_id", viewerId).commit()
+        val save = JSONObject(bridge.saveScreenFlagsBatch("role", cashierRoleId, flags, stationId))
+        assertFalse("T-7/T-17 unauthorized matrix save must fail: $save", save.optBoolean("success"))
+        val batch = JSONObject(bridge.grantGroupPermissionsBatch(
+            JSONObject().put("group_id", groupId).put("station_id", stationId)
+                .put("permission_ids", JSONArray().put(permission)).toString()
+        ))
+        assertFalse("T-9/T-17 unauthorized group grant must fail: $batch", batch.optBoolean("success"))
+        assertEquals("Unauthorized bridge calls must not persist group permissions", before,
+            scalar("SELECT COUNT(*) FROM group_permissions WHERE group_id=?", groupId))
+    }
+
+    @Test
+    fun t18_grantGroupPermissionsBatchPersistsAndVerifiesRows() {
+        val db = helper.writableDatabase
+        val groupId = db.insertOrThrow("groups_table", null, ContentValues().apply {
+            put("uuid", UUID.randomUUID().toString())
+            put("group_name", "rbac-accept-batch-" + UUID.randomUUID().toString().take(8))
+            put("is_active", 1)
+            put("archived", 0)
+        })
+        val permission = permissionId(activePermissionCode())
+        val result = helper.grantGroupPermissionsBatch(JSONObject()
+            .put("group_id", groupId)
+            .put("station_id", stationId)
+            .put("permission_ids", JSONArray().put(permission)))
+        assertEquals("T-18 exactly one permission granted", 1, result.optInt("granted_count"))
+        assertEquals("T-18 persisted row is verified", 1,
+            scalar("SELECT COUNT(*) FROM group_permissions WHERE group_id=? AND permission_id=? AND station_id=? AND is_granted=1",
+                groupId, permission, stationId))
+    }
+
+    @Test
+    fun t24_viewerFilteredScreensBridgeReturnsOnlySelfScopedResponse() {
+        val viewerToken = createSessionFor(viewerId)
+        activity.sharedPrefs.edit().putString("auth_token", viewerToken).putLong("user_id", viewerId).commit()
+        val response = JSONObject(bridge.getUserScreensFiltered(viewerId))
+        assertTrue("T-24 Viewer self request returns a valid response: $response", response.optBoolean("success"))
+        assertTrue("T-24 filtered screens payload must be an array", response.optJSONArray("data") != null)
+        val otherUser = JSONObject(bridge.getUserScreensFiltered(actorId))
+        assertFalse("T-24 Viewer cannot request another user's screens", otherUser.optBoolean("success"))
+    }
+
+    private fun roleId(code: String): Long =
+        helper.readableDatabase.rawQuery(
+            "SELECT id FROM roles WHERE upper(trim(role_code))=? AND is_active=1 AND is_deleted=0 ORDER BY id LIMIT 1",
+            arrayOf(code)
+        ).use { c -> assertTrue("Required role $code must exist", c.moveToFirst()); c.getLong(0) }
+
+    private fun insertUser(roleId: Long, prefix: String): Long =
+        helper.writableDatabase.insertOrThrow("users", null, ContentValues().apply {
+            put("uuid", UUID.randomUUID().toString())
+            put("username", prefix + "-" + UUID.randomUUID().toString().take(10))
+            put("password_hash", "acceptance-test-only")
+            put("password_salt", "acceptance-test-only")
+            put("full_name", prefix)
+            put("role_id", roleId)
+            put("station_id", stationId)
+            put("status", "active")
+            put("is_deleted", 0)
+        })
+
+    private fun createSessionFor(userId: Long): String {
+        val value = "rbac-accept-session-" + UUID.randomUUID()
+        assertTrue(helper.createUserSession(userId, value, "2099-12-31 23:59:59") > 0L)
+        return value
+    }
+
+    private fun activePermissionCode(): String =
+        helper.readableDatabase.rawQuery(
+            "SELECT permission_code FROM permissions WHERE is_active=1 AND is_deleted=0 ORDER BY id LIMIT 1", null
+        ).use { c -> assertTrue("Active permission required", c.moveToFirst()); c.getString(0) }
+
+    private fun permissionId(code: String): Long =
+        helper.readableDatabase.rawQuery(
+            "SELECT id FROM permissions WHERE permission_code=? AND is_active=1 AND is_deleted=0 LIMIT 1",
+            arrayOf(code)
+        ).use { c -> assertTrue("Permission $code required", c.moveToFirst()); c.getLong(0) }
+
+    private fun firstActiveScreenId(): Long =
+        helper.readableDatabase.rawQuery(
+            "SELECT id FROM screens WHERE is_active=1 AND archived=0 ORDER BY id LIMIT 1", null
+        ).use { c -> assertTrue("Active screen required", c.moveToFirst()); c.getLong(0) }
+
+    private fun scalar(sql: String, vararg args: Any): Int =
+        helper.readableDatabase.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { c ->
+            assertTrue("Scalar query returned no row: $sql", c.moveToFirst())
+            c.getInt(0)
+        }
+}
