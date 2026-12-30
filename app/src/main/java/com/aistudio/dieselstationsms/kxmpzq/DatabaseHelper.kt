@@ -17225,7 +17225,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
 
     /**
      * Resolves a permission with explicit DENY precedence and station-aware grants.
-     * stationId=0 means only global role grants (station_id IS NULL).
+     * stationId=0 means global grants only for station-scoped roles; SUPER_ADMIN and ADMIN are global.
      */
     fun hasPermission(userId: Long, permissionCode: String, stationId: Long = 0L): Boolean {
         require(userId > 0L) { "معرف المستخدم غير صالح" }
@@ -17257,10 +17257,15 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                              WHERE privileged_role.id = requesting_user.role_id
                                AND privileged_role.is_active = 1
                                AND privileged_role.is_deleted = 0
-                               AND upper(trim(privileged_role.role_code)) IN ('SUPER_ADMIN', 'ADMIN', 'STATION_MANAGER')
+                               -- SUPER_ADMIN and ADMIN are global administrative roles; STATION_MANAGER remains station-scoped.
+                               AND upper(trim(privileged_role.role_code)) IN ('SUPER_ADMIN', 'ADMIN')
                          )
                          OR EXISTS (
                              SELECT 1 FROM role_permissions rp
+                             JOIN roles active_role
+                               ON active_role.id = rp.role_id
+                              AND active_role.is_active = 1
+                              AND active_role.is_deleted = 0
                              WHERE rp.role_id = requesting_user.role_id
                                AND rp.permission_id = p.id AND rp.is_deleted = 0
                                AND (rp.station_id IS NULL OR (? > 0 AND rp.station_id = ?))

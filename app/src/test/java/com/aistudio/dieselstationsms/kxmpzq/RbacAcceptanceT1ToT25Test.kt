@@ -318,6 +318,73 @@ class RbacAcceptanceT1ToT25Test {
         }
     }
 
+
+    @Test
+    fun t26_stationManagerRoleGrantIsRestrictedToItsStation() {
+        val managerRoleId = roleId("STATION_MANAGER")
+        val manager = insertUser(managerRoleId, "rbac-station-manager-scope")
+        val code = stationScopedPermissionNotGrantedToRole(managerRoleId)
+        grantRoleRead(managerRoleId, code, stationId)
+        assertFalse("STATION_MANAGER must not use a station grant in another station",
+            helper.hasPermission(manager, code, 2L))
+        assertTrue("STATION_MANAGER must use its matching station grant",
+            helper.hasPermission(manager, code, stationId))
+    }
+
+    @Test
+    fun t27_superAdminIsGlobalWithoutStationContextForStationRequiredPermission() {
+        val code = stationScopedPermissionNotGrantedToRole(roleId("SUPER_ADMIN"))
+        assertTrue("SUPER_ADMIN remains global when stationId=0", helper.hasPermission(actorId, code, 0L))
+    }
+
+    @Test
+    fun t28_superAdminIsGlobalAcrossStationsForStationRequiredPermission() {
+        val code = stationScopedPermissionNotGrantedToRole(roleId("SUPER_ADMIN"))
+        assertTrue("SUPER_ADMIN remains global for any station", helper.hasPermission(actorId, code, 2L))
+    }
+
+    @Test
+    fun t29_adminIsGlobalWithoutStationContextForStationRequiredPermission() {
+        val adminRoleId = roleId("ADMIN")
+        val adminId = insertUser(adminRoleId, "rbac-global-admin")
+        val code = stationScopedPermissionNotGrantedToRole(adminRoleId)
+        assertTrue("ADMIN remains global when stationId=0", helper.hasPermission(adminId, code, 0L))
+    }
+
+    @Test
+    fun t30_globalDenyOverridesSuperAdminAcrossAllStations() {
+        val code = stationScopedPermissionNotGrantedToRole(roleId("SUPER_ADMIN"))
+        val permission = permissionId(code)
+        helper.writableDatabase.insertOrThrow("user_permissions", null, ContentValues().apply {
+            put("user_id", actorId)
+            put("permission_id", permission)
+            putNull("station_id")
+            put("is_granted", 0)
+        })
+        assertFalse("Global DENY must override SUPER_ADMIN for every station", helper.hasPermission(actorId, code, 0L))
+        assertFalse("Global DENY must override SUPER_ADMIN in a selected station", helper.hasPermission(actorId, code, 2L))
+    }
+
+    @Test
+    fun t31_inactiveRoleCannotAuthorizeRolePermission() {
+        val code = permissionNotGrantedToRole(cashierRoleId)
+        val user = insertUser(cashierRoleId, "rbac-inactive-role")
+        grantRoleRead(cashierRoleId, code, stationId)
+        helper.writableDatabase.update("roles", ContentValues().apply { put("is_active", 0) },
+            "id=?", arrayOf(cashierRoleId.toString()))
+        assertFalse("role_permissions from an inactive role must not authorize", helper.hasPermission(user, code, stationId))
+    }
+
+    @Test
+    fun t32_deletedRoleCannotAuthorizeRolePermission() {
+        val code = permissionNotGrantedToRole(cashierRoleId)
+        val user = insertUser(cashierRoleId, "rbac-deleted-role")
+        grantRoleRead(cashierRoleId, code, stationId)
+        helper.writableDatabase.update("roles", ContentValues().apply { put("is_deleted", 1) },
+            "id=?", arrayOf(cashierRoleId.toString()))
+        assertFalse("role_permissions from a logically deleted role must not authorize", helper.hasPermission(user, code, stationId))
+    }
+
     @Test
     fun t24_filteredScreensContainsOnlyActiveUniqueScreenIds() {
         activity.sharedPrefs.edit().putString("auth_token", createSessionFor(viewerId)).putLong("user_id", viewerId).commit()
@@ -391,6 +458,33 @@ class RbacAcceptanceT1ToT25Test {
                ORDER BY p.id LIMIT 1""".trimIndent(),
             arrayOf(roleId.toString(), stationId.toString())
         ).use { c -> assertTrue("Permission without an existing CASHIER role grant required", c.moveToFirst()); c.getString(0) }
+
+
+    private fun stationScopedPermissionNotGrantedToRole(roleId: Long): String =
+        helper.readableDatabase.rawQuery(
+            """SELECT p.permission_code FROM permissions p
+               WHERE p.requires_station=1 AND p.is_active=1 AND p.is_deleted=0
+                 AND NOT EXISTS (
+                     SELECT 1 FROM role_permissions rp
+                     WHERE rp.role_id=? AND rp.permission_id=p.id AND rp.is_deleted=0
+                 )
+               ORDER BY p.id LIMIT 1""",
+            arrayOf(roleId.toString())
+        ).use { c ->
+            assertTrue("Active requires_station permission without a role grant required for role $roleId", c.moveToFirst())
+            c.getString(0)
+        }
+
+    private fun grantRoleRead(roleId: Long, code: String, grantStationId: Long) {
+        helper.writableDatabase.insertOrThrow("role_permissions", null, ContentValues().apply {
+            put("uuid", "RBAC-ACCEPT-ROLE-" + UUID.randomUUID())
+            put("role_id", roleId)
+            put("permission_id", permissionId(code))
+            put("station_id", grantStationId)
+            put("can_read", 1)
+            put("is_deleted", 0)
+        })
+    }
 
     private fun permissionId(code: String): Long =
         helper.readableDatabase.rawQuery(

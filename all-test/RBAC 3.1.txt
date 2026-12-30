@@ -109,7 +109,7 @@
 - تعديل ensureSalesPricingDefaults بحيث تعمل مرة واحدة فقط
   (settings flag: rbac_station_manager_seeded_v1).
 - تعديل ensureTaskPermissions بنفس الطريقة.
-- إبقاء STATION_MANAGER في قائمة privileged (لا نغير hasPermission).
+- إخراج STATION_MANAGER من قائمة privileged في hasPermission: بصفته مدير محطة يجب أن يخضع لـ station_id؛ إعفاؤه يسمح بإدارة محطات لا يديرها. (تحديث سياسة جولة RBAC hardening — 2026-12-31).
 - إضافة DENY override (القرار 6) يسمح بسحب صلاحيات من
   STATION_MANAGER عبر user_permissions.is_granted=0.
 
@@ -383,7 +383,7 @@ fun hasPermission(
                  AND COALESCE(u.is_deleted,0)=0
                  AND r.is_active=1 AND r.is_deleted=0
                  AND upper(trim(r.role_code))
-                     IN ('SUPER_ADMIN','ADMIN','STATION_MANAGER')
+                     IN ('SUPER_ADMIN','ADMIN')
                LIMIT 1""",
             arrayOf(userId.toString())
         ).use { it.moveToFirst() }
