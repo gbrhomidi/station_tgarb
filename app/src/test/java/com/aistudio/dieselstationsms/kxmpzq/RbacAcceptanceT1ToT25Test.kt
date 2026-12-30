@@ -221,6 +221,97 @@ class RbacAcceptanceT1ToT25Test {
         assertFalse("T-24 Viewer cannot request another user's screens", otherUser.optBoolean("success"))
     }
 
+
+    @Test
+    fun t01_unauthorizedGrantUserPermissionBridgeRejectsWithoutWriting() {
+        val target = insertUser(cashierRoleId, "rbac-grant-target")
+        val permission = permissionId(activePermissionCode())
+        val before = scalar("SELECT COUNT(*) FROM user_permissions WHERE user_id=? AND permission_id=?", target, permission)
+        activity.sharedPrefs.edit().putString("auth_token", createSessionFor(viewerId)).putLong("user_id", viewerId).commit()
+
+        val response = JSONObject(bridge.grantUserPermission(
+            JSONObject().put("user_id", target).put("permission_id", permission)
+                .put("is_granted", true).toString()
+        ))
+
+        assertFalse("T-1: unauthorized direct grant bridge must reject: $response", response.optBoolean("success"))
+        assertEquals("T-1: unauthorized bridge must not write user_permissions", before,
+            scalar("SELECT COUNT(*) FROM user_permissions WHERE user_id=? AND permission_id=?", target, permission))
+    }
+
+    @Test
+    fun t02_t03_superAdminHasEveryActiveActionAndCashierCanReadPos() {
+        val actionCodes = listOf("read", "create", "update", "delete", "search", "print", "export", "import", "approve")
+        val codes = helper.readableDatabase.rawQuery(
+            "SELECT permission_code, action FROM permissions WHERE is_active=1 AND is_deleted=0", null
+        ).use { c ->
+            val rows = mutableListOf<Pair<String, String>>()
+            while (c.moveToNext()) rows += c.getString(0) to c.getString(1)
+            rows
+        }
+        actionCodes.forEach { action ->
+            val code = codes.firstOrNull { it.second.equals(action, true) }?.first
+            if (code != null) assertTrue("T-2: SUPER_ADMIN must resolve active $action permission $code",
+                helper.hasPermission(actorId, code, stationId))
+        }
+        val posRead = helper.readableDatabase.rawQuery(
+            "SELECT permission_code FROM permissions WHERE lower(permission_code)='pos.can_read' AND is_active=1 AND is_deleted=0 LIMIT 1", null
+        ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        assertTrue("T-3 fixture requires active pos.can_read permission", posRead != null)
+        assertTrue("T-3 CASHIER must have pos.can_read", helper.hasPermission(viewerId, posRead!!, stationId))
+    }
+
+    @Test
+    fun t23_everyStationRequiredPermissionRejectsWrongStationAndAcceptsMatchingStation() {
+        val db = helper.writableDatabase
+        val user = insertUser(cashierRoleId, "rbac-station-all")
+        val permissions = mutableListOf<Pair<Long, String>>()
+        db.rawQuery(
+            "SELECT id, permission_code FROM permissions WHERE requires_station=1 AND is_active=1 AND is_deleted=0 ORDER BY id", null
+        ).use { c -> while (c.moveToNext()) permissions += c.getLong(0) to c.getString(1) }
+        assertTrue("T-23 requires_station permission catalog must not be empty", permissions.isNotEmpty())
+        permissions.forEach { (id, code) ->
+            db.insertOrThrow("user_permissions", null, ContentValues().apply {
+                put("user_id", user); put("permission_id", id); put("station_id", 2L); put("is_granted", 1)
+            })
+            assertFalse("T-23 $code must not cross from station 2 to station 1",
+                helper.hasPermission(user, code, 1L))
+            assertTrue("T-23 $code must authorize its matching station 2",
+                helper.hasPermission(user, code, 2L))
+        }
+    }
+
+    @Test
+    fun t24_filteredScreensContainsOnlyActiveUniqueScreenIds() {
+        activity.sharedPrefs.edit().putString("auth_token", createSessionFor(viewerId)).putLong("user_id", viewerId).commit()
+        val response = JSONObject(bridge.getUserScreensFiltered(viewerId))
+        assertTrue("T-24 filtered response must succeed: $response", response.optBoolean("success"))
+        val rows = response.optJSONArray("data") ?: throw AssertionError("T-24 data array missing")
+        val ids = (0 until rows.length()).map { index ->
+            rows.optJSONObject(index)?.optLong("id", -1L) ?: -1L
+        }
+        assertTrue("T-24 screen ids must be positive", ids.all { it > 0L })
+        assertEquals("T-24 duplicate screen ids are forbidden", ids.size, ids.toSet().size)
+        ids.forEach { id ->
+            assertEquals("T-24 returned screen $id must be active and not archived", 1,
+                scalar("SELECT COUNT(*) FROM screens WHERE id=? AND is_active=1 AND archived=0", id))
+        }
+    }
+
+    @Test
+    fun t_orphanGrantDoesNotAuthorizeInactiveUser() {
+        val db = helper.writableDatabase
+        val target = insertUser(cashierRoleId, "rbac-orphan")
+        val code = permissionNotGrantedToRole(cashierRoleId)
+        val permission = permissionId(code)
+        db.insertOrThrow("user_permissions", null, ContentValues().apply {
+            put("user_id", target); put("permission_id", permission); put("station_id", stationId); put("is_granted", 1)
+        })
+        assertTrue("Orphan fixture grant must initially authorize", helper.hasPermission(target, code, stationId))
+        db.update("users", ContentValues().apply { put("status", "inactive") }, "id=?", arrayOf(target.toString()))
+        assertFalse("Inactive user grant must not authorize", helper.hasPermission(target, code, stationId))
+    }
+
     private fun roleId(code: String): Long =
         helper.readableDatabase.rawQuery(
             "SELECT id FROM roles WHERE upper(trim(role_code))=? AND is_active=1 AND is_deleted=0 ORDER BY id LIMIT 1",
