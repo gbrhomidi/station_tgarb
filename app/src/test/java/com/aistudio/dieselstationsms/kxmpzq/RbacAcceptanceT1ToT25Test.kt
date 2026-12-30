@@ -320,6 +320,65 @@ class RbacAcceptanceT1ToT25Test {
 
 
     @Test
+    fun t33_stationManagerGlobalPermissionUsesPrivilegedPathWithoutGrant() {
+        val managerRoleId = roleId("STATION_MANAGER")
+        val manager = insertUser(managerRoleId, "rbac-manager-global")
+        val code = helper.readableDatabase.rawQuery(
+            """SELECT p.permission_code FROM permissions p
+               WHERE COALESCE(p.requires_station, 0)=0 AND p.is_active=1 AND p.is_deleted=0
+                 AND NOT EXISTS (
+                     SELECT 1 FROM role_permissions rp
+                     WHERE rp.role_id=? AND rp.permission_id=p.id AND rp.is_deleted=0
+                 )
+               ORDER BY p.id LIMIT 1""",
+            arrayOf(managerRoleId.toString())
+        ).use { c ->
+            assertTrue("An active global permission without a manager grant is required", c.moveToFirst())
+            c.getString(0)
+        }
+        assertTrue("STATION_MANAGER must resolve global permission $code without a grant",
+            helper.hasPermission(manager, code, 0L))
+        assertTrue("STATION_MANAGER global permission must remain available with station context",
+            helper.hasPermission(manager, code, stationId))
+    }
+
+    @Test
+    fun t34_stationManagerStationPermissionWithoutGrantIsDenied() {
+        val managerRoleId = roleId("STATION_MANAGER")
+        val manager = insertUser(managerRoleId, "rbac-manager-no-grant")
+        val code = stationScopedPermissionNotGrantedToRole(managerRoleId)
+        assertFalse("Station-scoped permission without matching grant must be denied",
+            helper.hasPermission(manager, code, stationId))
+    }
+
+    @Test
+    fun t35_stationManagerNullStationGrantRemainsGlobal() {
+        val managerRoleId = roleId("STATION_MANAGER")
+        val manager = insertUser(managerRoleId, "rbac-manager-null-grant")
+        val code = stationScopedPermissionNotGrantedToRole(managerRoleId)
+        val db = helper.writableDatabase
+        db.insertOrThrow("role_permissions", null, ContentValues().apply {
+            put("uuid", "RBAC-ACCEPT-ROLE-NULL-" + UUID.randomUUID())
+            put("role_id", managerRoleId)
+            put("permission_id", permissionId(code))
+            putNull("station_id")
+            val action = db.rawQuery(
+                "SELECT action FROM permissions WHERE permission_code=?",
+                arrayOf(code)
+            ).use { c -> assertTrue(c.moveToFirst()); c.getString(0).lowercase() }
+            put(when (action) {
+                "read" -> "can_read"; "search" -> "can_search"; "import" -> "can_import"
+                "create" -> "can_create"; "update" -> "can_update"; "delete" -> "can_delete"
+                "export" -> "can_export"; "print" -> "can_print"; "approve" -> "can_approve"
+                else -> throw AssertionError("Unsupported action $action")
+            }, 1)
+            put("is_deleted", 0)
+        })
+        assertTrue("Legacy NULL station grant remains global for STATION_MANAGER",
+            helper.hasPermission(manager, code, 2L))
+    }
+
+    @Test
     fun t26_stationManagerRoleGrantIsRestrictedToItsStation() {
         val managerRoleId = roleId("STATION_MANAGER")
         val manager = insertUser(managerRoleId, "rbac-station-manager-scope")
@@ -476,12 +535,32 @@ class RbacAcceptanceT1ToT25Test {
         }
 
     private fun grantRoleRead(roleId: Long, code: String, grantStationId: Long) {
-        helper.writableDatabase.insertOrThrow("role_permissions", null, ContentValues().apply {
+        val db = helper.writableDatabase
+        val action = db.rawQuery(
+            "SELECT action FROM permissions WHERE permission_code=? AND is_active=1 AND is_deleted=0 LIMIT 1",
+            arrayOf(code)
+        ).use { c ->
+            assertTrue("Permission $code must exist for role grant fixture", c.moveToFirst())
+            c.getString(0).lowercase()
+        }
+        val actionFlag = when (action) {
+            "read" -> "can_read"
+            "search" -> "can_search"
+            "import" -> "can_import"
+            "create" -> "can_create"
+            "update" -> "can_update"
+            "delete" -> "can_delete"
+            "export" -> "can_export"
+            "print" -> "can_print"
+            "approve" -> "can_approve"
+            else -> throw AssertionError("Unsupported permission action in fixture: $action for $code")
+        }
+        db.insertOrThrow("role_permissions", null, ContentValues().apply {
             put("uuid", "RBAC-ACCEPT-ROLE-" + UUID.randomUUID())
             put("role_id", roleId)
             put("permission_id", permissionId(code))
             put("station_id", grantStationId)
-            put("can_read", 1)
+            put(actionFlag, 1)
             put("is_deleted", 0)
         })
     }

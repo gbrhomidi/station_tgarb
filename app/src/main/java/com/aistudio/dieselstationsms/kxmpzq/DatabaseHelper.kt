@@ -17257,8 +17257,15 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                              WHERE privileged_role.id = requesting_user.role_id
                                AND privileged_role.is_active = 1
                                AND privileged_role.is_deleted = 0
-                               -- SUPER_ADMIN and ADMIN are global administrative roles; STATION_MANAGER remains station-scoped.
-                               AND upper(trim(privileged_role.role_code)) IN ('SUPER_ADMIN', 'ADMIN')
+                               -- SUPER_ADMIN and ADMIN are globally privileged. STATION_MANAGER bypasses
+                               -- station grants only for permissions explicitly marked global (requires_station=0).
+                               AND (
+                                   upper(trim(privileged_role.role_code)) IN ('SUPER_ADMIN', 'ADMIN')
+                                   OR (
+                                       upper(trim(privileged_role.role_code)) = 'STATION_MANAGER'
+                                       AND COALESCE(p.requires_station, 0) = 0
+                                   )
+                               )
                          )
                          OR EXISTS (
                              SELECT 1 FROM role_permissions rp
