@@ -6770,7 +6770,21 @@ fun getDashboardStats(jsonData: String = "{}"): String {
                         ).use { c ->
                             while (c.moveToNext()) {
                                 val permissionId = c.getLong(0)
-                                val action = c.getString(1).lowercase()
+                                // Older permission rows may store the screen flag name
+                                // (can_search, can_write, ...) instead of its canonical action.
+                                val storedAction = c.getString(1).lowercase()
+                                val action = when (storedAction) {
+                                    "can_read" -> "read"
+                                    "can_write" -> "create"
+                                    "can_update" -> "update"
+                                    "can_delete" -> "delete"
+                                    "can_search" -> "search"
+                                    "can_print" -> "print"
+                                    "can_export" -> "export"
+                                    "can_import" -> "import"
+                                    "can_approve" -> "approve"
+                                    else -> storedAction
+                                }
                                 val flag = flagToAction.entries.firstOrNull { it.value == action }?.key ?: continue
                                 linked += permissionId to flag
                                 val enabled = if (item.optBoolean("is_granted", true)) item.optBoolean(flag, false) else false

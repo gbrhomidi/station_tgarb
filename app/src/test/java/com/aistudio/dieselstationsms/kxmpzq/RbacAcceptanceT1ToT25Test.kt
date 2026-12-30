@@ -104,7 +104,9 @@ class RbacAcceptanceT1ToT25Test {
 
     @Test
     fun t05_t22_delegationExpiresAtBoundary() {
-        val code = activePermissionCode()
+        // Pick a permission not already granted to CASHIER; otherwise an independent
+        // role grant would keep hasPermission=true after the delegated grant expires.
+        val code = permissionNotGrantedToRole(cashierRoleId)
         val permissionId = permissionId(code)
         val delegateId = insertUser(cashierRoleId, "rbac-expiry-delegate")
         val db = helper.writableDatabase
@@ -248,6 +250,19 @@ class RbacAcceptanceT1ToT25Test {
         helper.readableDatabase.rawQuery(
             "SELECT permission_code FROM permissions WHERE is_active=1 AND is_deleted=0 ORDER BY id LIMIT 1", null
         ).use { c -> assertTrue("Active permission required", c.moveToFirst()); c.getString(0) }
+
+    private fun permissionNotGrantedToRole(roleId: Long): String =
+        helper.readableDatabase.rawQuery(
+            """SELECT p.permission_code FROM permissions p
+               WHERE p.is_active=1 AND p.is_deleted=0
+                 AND NOT EXISTS (
+                     SELECT 1 FROM role_permissions rp
+                     WHERE rp.role_id=? AND rp.permission_id=p.id AND rp.is_deleted=0
+                       AND (rp.station_id IS NULL OR rp.station_id=?)
+                 )
+               ORDER BY p.id LIMIT 1""".trimIndent(),
+            arrayOf(roleId.toString(), stationId.toString())
+        ).use { c -> assertTrue("Permission without an existing CASHIER role grant required", c.moveToFirst()); c.getString(0) }
 
     private fun permissionId(code: String): Long =
         helper.readableDatabase.rawQuery(
