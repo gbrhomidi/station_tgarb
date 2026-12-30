@@ -23,7 +23,7 @@ import java.util.UUID
  * Existing coverage is intentionally reused:
  * T-1/T-25: DatabaseHelperRbacV87MigrationTest.v87CreatesTwelvePermissionsFourScreensAndIdempotentBindingsWithoutRoleGrants
  * T-3/T-4/T-20/T-21/T-23: DatabaseHelperRbacStationScopeTest.userGroupAndDelegatedGrantsRespectStationScopeAndLegacyNullRemainsGlobal
- * T--19: MainActivityContractsPermissionTest.t_c_5...t_c_16 (real bridge operations, denial and audit)
+ * T-19: MainActivityContractsPermissionTest.t_c_5...t_c_16 (real bridge operations, denial and audit)
  *
  * T-15 deviation (documented, not implemented):
  * delegated_permissions has 0 flag columns; T-15 deferred per RBAC 3.1 doc line 190; deviation documented.
@@ -170,10 +170,11 @@ class RbacAcceptanceT1ToT25Test {
             put("archived", 0)
         })
         val permission = permissionId(activePermissionCode())
-        val flags = JSONObject().put("flags", JSONArray().put(JSONObject()
-            .put("screen_id", firstActiveScreenId())
-            .put("is_granted", true)
-            .put("can_read", true)).toString()
+        val flags = JSONObject().put("flags", JSONArray().put(JSONObject().apply {
+            put("screen_id", firstActiveScreenId())
+            put("is_granted", true)
+            put("can_read", true)
+        })).toString()
         val before = scalar("SELECT COUNT(*) FROM group_permissions WHERE group_id=?", groupId)
         activity.sharedPrefs.edit().putString("auth_token", createSessionFor(viewerId)).putLong("user_id", viewerId).commit()
         val save = JSONObject(bridge.saveScreenFlagsBatch("role", cashierRoleId, flags, stationId))
