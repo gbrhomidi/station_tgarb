@@ -22,7 +22,6 @@ class SettingsRepositoryImpl(
     override suspend fun getSettings(): ApplicationSettings = _state.value
 
     override suspend fun saveSettings(settings: ApplicationSettings) {
-        validateNoInvalidNumbers(settings)
         when (val result = validator.validate(settings)) {
             SettingsValidationResult.Valid -> Unit
             is SettingsValidationResult.Invalid ->
@@ -37,9 +36,5 @@ class SettingsRepositoryImpl(
         val defaults = ApplicationSettings()
         storage.save(defaults)
         _state.value = storage.load()
-    }
-
-    private fun validateNoInvalidNumbers(settings: ApplicationSettings) {
-        require(settings.smsCostPerPart.isFinite()) { "القيمة الرقمية غير صالحة" }
     }
 }
