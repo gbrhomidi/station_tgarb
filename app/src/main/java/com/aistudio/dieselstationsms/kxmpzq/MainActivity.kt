@@ -6793,7 +6793,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
                                 require(previous == null || previous.first == desired) {
                                     "الصلاحية المرتبطة بأكثر من شاشة لها قيم متعارضة؛ وحّد قيمة العلم قبل الحفظ"
                                 }
-                                desiredByPermission[permissionId] = desired to flag
+                                desiredByPermission[permissionId] = desired to action
                             }
                         }
                         require(linked.isNotEmpty()) { "لا توجد صلاحيات ذرية مرتبطة بالشاشة $screenId؛ لم يتم حفظها" }
