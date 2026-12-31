@@ -6195,12 +6195,16 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun getPermissionAuditLog(jsonData: String = "{}"): String {
             if (!requireIamBridgePermission("settings.read")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            val currentRole = getCurrentRoleCode()
+            if (currentRole !in listOf("SUPER_ADMIN", "ADMIN", "STATION_MANAGER")) return errorResponse("سجل التدقيق محصور بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
+            val managerStation = if (currentRole == "STATION_MANAGER") getCurrentManagerStationId() ?: return errorResponse("محطة المدير غير محددة") else null
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try {
                 val data = JSONObject(jsonData.ifBlank { "{}" })
                 val where = mutableListOf("ual.action=?"); val args = mutableListOf("permission_change")
                 val station = data.optLong("station_id", 0L); val target = data.optLong("user_id", 0L); val actor = data.optLong("actor_id", 0L)
                 if (station > 0L) { where.add("ual.station_id=?"); args.add(station.toString()) }
+                if (managerStation != null) { where.add("ual.station_id=?"); args.add(managerStation.toString()) }
                 if (target > 0L) { where.add("ual.target_id=? AND ual.target_table='users'"); args.add(target.toString()) }
                 if (actor > 0L) { where.add("ual.user_id=?"); args.add(actor.toString()) }
                 args.add(data.optInt("limit", 200).coerceIn(1, 500).toString())
@@ -6358,6 +6362,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun grantUserPermission(jsonData: String): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireDelegationAdminAccess()) return errorResponse("منح الصلاحيات المباشرة محصور بـ SUPER_ADMIN/ADMIN")
             val actor = requireAuthenticatedSessionUserId() ?: return errorResponse("يجب تسجيل الدخول أولاً")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try {
@@ -6422,6 +6427,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun revokeUserPermissionsBatch(jsonData: String): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireDelegationAdminAccess()) return errorResponse("سحب الصلاحيات المباشرة محصور بـ SUPER_ADMIN/ADMIN")
             val actor = requireAuthenticatedSessionUserId() ?: return errorResponse("يجب تسجيل الدخول أولاً")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try {
@@ -6964,6 +6970,16 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun addUserToGroup(userId: Long, groupId: Long): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireGroupsAdminAccess()) return errorResponse("صلاحية إدارة المجموعات محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
+            val currentRole = getCurrentRoleCode()
+            if (currentRole == "STATION_MANAGER") {
+                val managerStation = getCurrentManagerStationId()
+                val targetStation = getUserStationId(userId)
+                if (managerStation == null || targetStation == null || managerStation != targetStation) {
+                    return errorResponse("STATION_MANAGER can only manage users in their own station")
+                }
+            }
+
             val actor = requireAuthenticatedSessionUserId() ?: return errorResponse("يجب تسجيل الدخول أولاً")
             if (userId <= 0L || groupId <= 0L) return errorResponse("معرف المستخدم أو المجموعة غير صالح")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
@@ -6984,6 +7000,16 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun removeUserFromGroup(userId: Long, groupId: Long): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireGroupsAdminAccess()) return errorResponse("صلاحية إدارة المجموعات محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
+            val currentRole = getCurrentRoleCode()
+            if (currentRole == "STATION_MANAGER") {
+                val managerStation = getCurrentManagerStationId()
+                val targetStation = getUserStationId(userId)
+                if (managerStation == null || targetStation == null || managerStation != targetStation) {
+                    return errorResponse("STATION_MANAGER can only manage users in their own station")
+                }
+            }
+
             val actor = requireAuthenticatedSessionUserId() ?: return errorResponse("يجب تسجيل الدخول أولاً")
             if (userId <= 0L || groupId <= 0L) return errorResponse("معرف المستخدم أو المجموعة غير صالح")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
@@ -7005,17 +7031,68 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun getUserGroups(userId: Long): String {
             if (!requireIamBridgePermission("settings.read")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            val currentUserId = requireAuthenticatedSessionUserId()
+            if (currentUserId != userId) {
+                if (!requireGroupsAdminAccess()) return errorResponse("صلاحية قراءة مجموعات الآخرين محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
+                if (getCurrentRoleCode() == "STATION_MANAGER") {
+                    val managerStation = getCurrentManagerStationId()
+                    val targetStation = getUserStationId(userId)
+                    if (managerStation == null || targetStation == null || managerStation != targetStation) {
+                        return errorResponse("STATION_MANAGER can only view users in their own station")
+                    }
+                }
+            }
             if (userId <= 0L) return errorResponse("معرف المستخدم غير صالح")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try { val c=db.readableDatabase.rawQuery("SELECT g.*, ug.is_active AS membership_active, ug.joined_at FROM user_groups ug JOIN groups_table g ON g.id=ug.group_id WHERE ug.user_id=? ORDER BY g.name",arrayOf(userId.toString())); val rows=JSONArray(); c.use { while(it.moveToNext()) { val o=JSONObject(); for(i in 0 until it.columnCount) o.put(it.getColumnName(i),it.getString(i)); rows.put(o) } }; dataResponse(rows) } catch(e:Exception) { errorResponse(e.message) }
         }
 
+        private fun requireGroupsAdminAccess(): Boolean {
+            val userId = requireAuthenticatedSessionUserId() ?: return false
+            val roleCode = getDbHelper()?.readableDatabase?.rawQuery(
+                "SELECT r.role_code FROM roles r JOIN users u ON u.role_id = r.id " +
+                    "WHERE u.id = ? AND r.is_active = 1 AND r.is_deleted = 0",
+                arrayOf(userId.toString())
+            )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            return roleCode?.uppercase(Locale.ROOT)?.trim() in setOf("SUPER_ADMIN", "ADMIN", "STATION_MANAGER")
+        }
+
+        private fun getUserStationId(userId: Long): Long? {
+            return getDbHelper()?.readableDatabase?.rawQuery(
+                "SELECT station_id FROM users WHERE id = ?",
+                arrayOf(userId.toString())
+            )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+        }
+
+        private fun getCurrentManagerStationId(): Long? {
+            val userId = requireAuthenticatedSessionUserId() ?: return null
+            return getUserStationId(userId)
+        }
+
+        private fun getCurrentRoleCode(): String? {
+            val userId = requireAuthenticatedSessionUserId() ?: return null
+            return getDbHelper()?.readableDatabase?.rawQuery(
+                "SELECT r.role_code FROM roles r JOIN users u ON u.role_id = r.id " +
+                    "WHERE u.id = ? AND r.is_active = 1 AND r.is_deleted = 0",
+                arrayOf(userId.toString())
+            )?.use { c -> if (c.moveToFirst()) c.getString(0)?.uppercase(Locale.ROOT)?.trim() else null }
+        }
+
         @JavascriptInterface
         fun getGroupMembers(groupId: Long): String {
             if (!requireIamBridgePermission("settings.read")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireGroupsAdminAccess()) return errorResponse("صلاحية إدارة المجموعات محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
             if (groupId <= 0L) return errorResponse("معرف المجموعة غير صالح")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
-            return try { val c=db.readableDatabase.rawQuery("SELECT u.id,u.username,u.full_name,ug.is_active,ug.joined_at FROM user_groups ug JOIN users u ON u.id=ug.user_id WHERE ug.group_id=? ORDER BY u.full_name",arrayOf(groupId.toString())); val rows=JSONArray(); c.use { while(it.moveToNext()) rows.put(JSONObject().put("id",it.getLong(0)).put("username",it.getString(1)).put("full_name",it.getString(2)).put("is_active",it.getInt(3)==1).put("joined_at",it.getString(4))) }; dataResponse(rows) } catch(e:Exception) { errorResponse(e.message) }
+            return try {
+                val role = getCurrentRoleCode()
+                val stationId = if (role == "STATION_MANAGER") getCurrentManagerStationId() ?: return errorResponse("محطة المدير غير محددة") else null
+                val sql = "SELECT u.id,u.username,u.full_name,ug.is_active,ug.joined_at FROM user_groups ug JOIN users u ON u.id=ug.user_id WHERE ug.group_id=?" + if (stationId != null) " AND u.station_id=?" else "" + " ORDER BY u.full_name"
+                val args = if (stationId != null) arrayOf(groupId.toString(), stationId.toString()) else arrayOf(groupId.toString())
+                val c=db.readableDatabase.rawQuery(sql,args); val rows=JSONArray()
+                c.use { while(it.moveToNext()) rows.put(JSONObject().put("id",it.getLong(0)).put("username",it.getString(1)).put("full_name",it.getString(2)).put("is_active",it.getInt(3)==1).put("joined_at",it.getString(4))) }
+                dataResponse(rows)
+            } catch(e:Exception) { errorResponse(e.message) }
         }
 
         @JavascriptInterface
