@@ -6142,6 +6142,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun getUserPermissionGrants(userId: Long, stationId: Long = 0L): String {
             if (!requireIamBridgePermission("settings.read")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireDelegationAdminAccess()) return errorResponse("صلاحية التفويض المتقدم محصورة بـ SUPER_ADMIN/ADMIN")
             if (userId <= 0L || stationId < 0L) return errorResponse("معلمات المستخدم أو المحطة غير صالحة")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try {
@@ -6521,6 +6522,18 @@ fun getDashboardStats(jsonData: String = "{}"): String {
             return try { dataResponse(db.getUserActivityLog(JSONObject(jsonData.ifBlank { "{}" }))) } catch (e: Exception) { errorResponse(e.message) }
         }
 
+        /** Only platform administrators may administer temporary permission delegations. */
+        private fun requireDelegationAdminAccess(): Boolean {
+            val userId = requireAuthenticatedSessionUserId() ?: return false
+            val helper = getDbHelper() ?: return false
+            val roleCode = helper.readableDatabase.rawQuery(
+                "SELECT r.role_code FROM roles r JOIN users u ON u.role_id = r.id " +
+                    "WHERE u.id = ? AND r.is_active = 1 AND r.is_deleted = 0",
+                arrayOf(userId.toString())
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            return roleCode?.uppercase(Locale.ROOT)?.trim() in setOf("SUPER_ADMIN", "ADMIN")
+        }
+
         @JavascriptInterface
         fun getDelegatedPermissions(): String {
             if (!requireIamBridgePermission("settings.read")) return errorResponse("غير مصرح أو انتهت الجلسة")
@@ -6531,6 +6544,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun grantDelegatedPermission(jsonData: String): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireDelegationAdminAccess()) return errorResponse("صلاحية التفويض المتقدم محصورة بـ SUPER_ADMIN/ADMIN")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try {
                 val data = JSONObject(jsonData)
@@ -6544,6 +6558,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun grantDelegatedPermissionsBatch(jsonData: String): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireDelegationAdminAccess()) return errorResponse("صلاحية التفويض المتقدم محصورة بـ SUPER_ADMIN/ADMIN")
             val db=getDbHelper()?:return errorResponse("قاعدة البيانات غير متاحة")
             return try{val data=JSONObject(jsonData);val actorId=requireAuthenticatedSessionUserId() ?: return errorResponse("يجب تسجيل الدخول أولاً");if(actorId<=0L)return errorResponse("جلسة المستخدم غير متاحة");data.put("delegator_id",actorId);dataResponse(db.grantDelegatedPermissionsBatch(data))}catch(e:Exception){errorResponse(e.message)}
         }
@@ -6551,6 +6566,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun revokeDelegatedPermissionsBatch(jsonData: String): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireDelegationAdminAccess()) return errorResponse("صلاحية التفويض المتقدم محصورة بـ SUPER_ADMIN/ADMIN")
             val db=getDbHelper()?:return errorResponse("قاعدة البيانات غير متاحة")
             return try{dataResponse(db.revokeDelegatedPermissionsBatch(JSONObject(jsonData)))}catch(e:Exception){errorResponse(e.message)}
         }
@@ -6558,6 +6574,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun revokeDelegatedPermission(id: Long): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireDelegationAdminAccess()) return errorResponse("صلاحية التفويض المتقدم محصورة بـ SUPER_ADMIN/ADMIN")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try { val rows = db.revokeDelegatedPermission(id); successResponse(rows > 0, if (rows > 0) "تم إلغاء التفويض" else "لم يتم العثور على التفويض") } catch (e: Exception) { errorResponse(e.message) }
         }

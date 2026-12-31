@@ -581,4 +581,90 @@ class RbacAcceptanceT1ToT25Test {
             assertTrue("Scalar query returned no row: $sql", c.moveToFirst())
             c.getInt(0)
         }
+    @Test
+    fun delegationBridgeRejectsNonAdminRolesWithoutAnyWrites() {
+        val db = helper.writableDatabase
+        val target = insertUser(cashierRoleId, "delegation-target")
+        val permission = permissionId(activePermissionCode())
+        val roles = listOf("STATION_MANAGER", "CASHIER", "VIEWER")
+        roles.forEach { code ->
+            val role = roleId(code)
+            grantRoleRead(role, "settings.read", stationId)
+            grantRoleRead(role, "settings.update", stationId)
+            val user = insertUser(role, "delegation-denied-$code")
+            val session = createSessionFor(user)
+            activity.sharedPrefs.edit().putString("auth_token", session).putLong("user_id", user).commit()
+            val before = scalar("SELECT COUNT(*) FROM delegated_permissions")
+            val responses = listOf(
+                bridge.getDelegatedPermissions(),
+                bridge.grantDelegatedPermission(JSONObject().put("delegate_id", target).put("permission_id", permission).put("expires_at", "2099-12-31 23:59:59").toString()),
+                bridge.grantDelegatedPermissionsBatch(JSONObject().put("delegate_id", target).put("permission_ids", JSONArray().put(permission)).put("expires_at", "2099-12-31 23:59:59").toString()),
+                bridge.revokeDelegatedPermission(-987654L),
+                bridge.revokeDelegatedPermissionsBatch(JSONObject().put("delegation_ids", JSONArray().put(-987654L)).toString())
+            )
+            responses.forEachIndexed { index, raw ->
+                val response = JSONObject(raw)
+                assertFalse("$code delegation operation #$index must be rejected: $raw", response.optBoolean("success"))
+                assertEquals("صلاحية التفويض المتقدم محصورة بـ SUPER_ADMIN/ADMIN", response.optString("error"))
+            }
+            assertEquals("$code must not create, update, or revoke delegation rows", before,
+                scalar("SELECT COUNT(*) FROM delegated_permissions"))
+        }
+    }
+
+    @Test
+    fun delegationBridgeAllowsSuperAdminAndAdminForAllFiveOperations() {
+        val permission = permissionId(activePermissionCode())
+        val delegate = insertUser(cashierRoleId, "delegation-allowed-target")
+        listOf("SUPER_ADMIN", "ADMIN").forEach { code ->
+            val actor = insertUser(roleId(code), "delegation-allowed-$code")
+            val session = createSessionFor(actor)
+            activity.sharedPrefs.edit().putString("auth_token", session).putLong("user_id", actor).commit()
+            val expires = "2099-12-31 23:59:59"
+            val singleGrant = JSONObject().put("delegate_id", delegate).put("permission_id", permission)
+                .put("expires_at", expires).put("reason", "bridge guard acceptance")
+            val grantResponse = JSONObject(bridge.grantDelegatedPermission(singleGrant.toString()))
+            assertTrue("$code single grant must succeed: $grantResponse", grantResponse.optBoolean("success"))
+            val batchPermission = helper.readableDatabase.rawQuery(
+                "SELECT id FROM permissions WHERE is_active=1 AND is_deleted=0 AND id<>? ORDER BY id LIMIT 1",
+                arrayOf(permission.toString())
+            ).use { c -> assertTrue("A second active permission is required for batch grant", c.moveToFirst()); c.getLong(0) }
+            val batchGrant = JSONObject(bridge.grantDelegatedPermissionsBatch(
+                JSONObject().put("delegate_id", delegate).put("permission_ids", JSONArray().put(batchPermission))
+                    .put("expires_at", expires).put("reason", "bridge batch acceptance").toString()
+            ))
+            assertTrue("$code batch grant must succeed: $batchGrant", batchGrant.optBoolean("success"))
+            val listResponse = JSONObject(bridge.getDelegatedPermissions())
+            assertTrue("$code delegated list must succeed: $listResponse", listResponse.optBoolean("success"))
+            val rows = helper.readableDatabase.rawQuery(
+                "SELECT id FROM delegated_permissions WHERE delegator_id=? AND delegate_id=? AND is_active=1 ORDER BY id",
+                arrayOf(actor.toString(), delegate.toString())
+            ).use { c -> val ids=mutableListOf<Long>(); while(c.moveToNext()) ids += c.getLong(0); ids }
+            assertEquals("$code should have two active fixture delegations", 2, rows.size)
+            val revokeOne = JSONObject(bridge.revokeDelegatedPermission(rows[0]))
+            assertTrue("$code single revoke must succeed: $revokeOne", revokeOne.optBoolean("success"))
+            val revokeBatch = JSONObject(bridge.revokeDelegatedPermissionsBatch(
+                JSONObject().put("delegation_ids", JSONArray().put(rows[1])).toString()
+            ))
+            assertTrue("$code batch revoke must succeed: $revokeBatch", revokeBatch.optBoolean("success"))
+        }
+    }
+
+    @Test
+    fun superAdminStillRequiresExistingSettingsUpdatePermission() {
+        val actor = insertUser(roleId("SUPER_ADMIN"), "delegation-superadmin-denied")
+        val session = createSessionFor(actor)
+        activity.sharedPrefs.edit().putString("auth_token", session).putLong("user_id", actor).commit()
+        val settingsUpdateId = permissionId("settings.update")
+        helper.writableDatabase.insertOrThrow("user_permissions", null, ContentValues().apply {
+            put("user_id", actor)
+            put("permission_id", settingsUpdateId)
+            put("station_id", stationId)
+            put("is_granted", 0)
+        })
+        val response = JSONObject(bridge.grantDelegatedPermission("{}"))
+        assertFalse("Existing settings.update authorization must run before the admin-role guard", response.optBoolean("success"))
+        assertEquals("غير مصرح أو انتهت الجلسة", response.optString("error"))
+    }
+
 }
