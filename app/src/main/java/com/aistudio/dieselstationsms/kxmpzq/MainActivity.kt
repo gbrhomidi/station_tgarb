@@ -6634,12 +6634,35 @@ fun getDashboardStats(jsonData: String = "{}"): String {
 
         @JavascriptInterface
         fun getGroupPermissions(): String {
-            // TODO(rbac-security): getGroupPermissions() lacks requireGroupsAdminAccess() guard.
-            // Discovered during group_permissions audit (base 8586d4e3).
-            // Fix scheduled for next RBAC security round. Tracked in PR #2.
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireGroupsAdminAccess()) return errorResponse("إدارة صلاحيات المجموعات محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
-            return try { dataResponse(db.getGroupPermissions()) } catch (e: Exception) { errorResponse(e.message) }
+            return try {
+                if (getCurrentRoleCode() == "STATION_MANAGER") {
+                    val managerStation = getCurrentManagerStationId()
+                        ?: return errorResponse("محطة المدير غير محددة")
+                    val rows = JSONArray()
+                    db.readableDatabase.rawQuery(
+                        """SELECT gp.id, gp.group_id, gp.permission_id, gp.screen_id, gp.station_id,
+                                  gp.is_granted, gp.created_at, g.group_name, p.permission_name,
+                                  p.permission_name_ar, p.permission_code, p.module, s.screen_name
+                           FROM group_permissions gp
+                           JOIN groups_table g ON g.id = gp.group_id
+                           JOIN permissions p ON p.id = gp.permission_id
+                           LEFT JOIN screens s ON s.id = gp.screen_id
+                           WHERE gp.is_granted = 1 AND (gp.station_id = ? OR gp.station_id IS NULL)
+                           ORDER BY g.group_name""".trimIndent(),
+                        arrayOf(managerStation.toString())
+                    ).use { c ->
+                        while (c.moveToNext()) {
+                            val row = JSONObject()
+                            for (i in 0 until c.columnCount) row.put(c.getColumnName(i), if (c.isNull(i)) JSONObject.NULL else c.getString(i))
+                            rows.put(row)
+                        }
+                    }
+                    dataResponse(rows)
+                } else dataResponse(db.getGroupPermissions())
+            } catch (e: Exception) { errorResponse(e.message) }
         }
 
         @JavascriptInterface
