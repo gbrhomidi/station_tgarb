@@ -500,7 +500,7 @@ class MainActivitySecurityGuardsTest {
     @Test fun t_get_group_permission_ids_rejected_for_supervisor() { val u=insertUser(roleId("SUPERVISOR"),"gr-r3",1L); grantPermission(u,"settings.update",1L); useActor(u); assertFalse(JSONObject(bridge.getGroupPermissionIds(createGroup("gr-r3"))).optBoolean("success")) }
     @Test fun t_get_group_permission_ids_scoped_for_station_manager() { val u=insertUser(roleId("STATION_MANAGER"),"gr-r4",1L); grantPermission(u,"settings.update",1L); val g=createGroup("gr-r4"); val ids=threePermissionIds(); helper.grantGroupPermission(JSONObject().put("group_id",g).put("permission_id",ids[0]).put("station_id",1L)); helper.grantGroupPermission(JSONObject().put("group_id",g).put("permission_id",ids[1]).put("station_id",2L)); insertGlobalGroupPermission(g,ids[2]); useActor(u); val r=JSONObject(bridge.getGroupPermissionIds(g)); assertTrue(r.optBoolean("success")); val a=r.optJSONArray("data")!!; assertEquals(setOf(ids[0],ids[2]),(0 until a.length()).map{a.getLong(it)}.toSet()) }
     @Test fun t_get_group_screen_permission_ids_rejected_for_supervisor() { val u=insertUser(roleId("SUPERVISOR"),"gr-r5",1L); grantPermission(u,"settings.update",1L); useActor(u); assertFalse(JSONObject(bridge.getGroupScreenPermissionIds(createGroup("gr-r5"),firstLinkedScreenId())).optBoolean("success")) }
-    @Test fun t_get_group_screen_permission_ids_scoped_for_station_manager() { val u=insertUser(roleId("STATION_MANAGER"),"gr-r6",1L); grantPermission(u,"settings.update",1L); val g=createGroup("gr-r6"); val s=firstLinkedScreenId(); val ids=threePermissionIds(); helper.grantGroupPermission(JSONObject().put("group_id",g).put("permission_id",ids[0]).put("screen_id",s).put("station_id",1L)); helper.grantGroupPermission(JSONObject().put("group_id",g).put("permission_id",ids[1]).put("screen_id",s).put("station_id",2L)); insertGlobalGroupPermission(g,ids[2],s); useActor(u); val r=JSONObject(bridge.getGroupScreenPermissionIds(g,s)); assertTrue(r.optBoolean("success")); val a=r.optJSONArray("data")!!; assertEquals(setOf(ids[0],ids[2]),(0 until a.length()).map{a.getLong(it)}.toSet()) }
+    @Test fun t_get_group_screen_permission_ids_scoped_for_station_manager() { val u=insertUser(roleId("STATION_MANAGER"),"gr-r6",1L); grantPermission(u,"settings.update",1L); val g=createGroup("gr-r6"); val (s,ids)=firstScreenWithThreeLinkedPermissionIds(); helper.grantGroupPermission(JSONObject().put("group_id",g).put("permission_id",ids[0]).put("screen_id",s).put("station_id",1L)); helper.grantGroupPermission(JSONObject().put("group_id",g).put("permission_id",ids[1]).put("screen_id",s).put("station_id",2L)); insertGlobalGroupPermission(g,ids[2],s); useActor(u); val r=JSONObject(bridge.getGroupScreenPermissionIds(g,s)); assertTrue(r.optBoolean("success")); val a=r.optJSONArray("data")!!; assertEquals(setOf(ids[0],ids[2]),(0 until a.length()).map{a.getLong(it)}.toSet()) }
     @Test fun t_grant_group_permissions_batch_rejected_for_station_manager_wrong_station() { val u=insertUser(roleId("STATION_MANAGER"),"gr-r7",1L); grantPermission(u,"settings.update",1L); useActor(u); val r=JSONObject(bridge.grantGroupPermissionsBatch(JSONObject().put("group_id",createGroup("gr-r7")).put("permission_ids",JSONArray().put(permissionIdOtherThan("settings.update"))).put("station_id",2L).toString())); assertFalse(r.optBoolean("success")) }
     @Test fun t_grant_group_permissions_batch_allowed_for_station_manager_same_station() { val u=insertUser(roleId("STATION_MANAGER"),"gr-r8",1L); grantPermission(u,"settings.update",1L); useActor(u); val r=JSONObject(bridge.grantGroupPermissionsBatch(JSONObject().put("group_id",createGroup("gr-r8")).put("permission_ids",JSONArray().put(permissionIdOtherThan("settings.update"))).put("station_id",1L).toString())); assertTrue("Same-station batch grant: $r",r.optBoolean("success")) }
 
@@ -514,6 +514,28 @@ class MainActivitySecurityGuardsTest {
     private fun threePermissionIds(): List<Long> = helper.readableDatabase.rawQuery("SELECT id FROM permissions WHERE permission_code NOT IN ('settings.update','settings.read') AND is_active=1 AND is_deleted=0 ORDER BY id LIMIT 3",null).use{c->val x=mutableListOf<Long>();while(c.moveToNext())x.add(c.getLong(0));assertEquals(3,x.size);x}
     private fun permissionCode(id:Long):String=helper.readableDatabase.rawQuery("SELECT permission_code FROM permissions WHERE id=?",arrayOf(id.toString())).use{c->assertTrue(c.moveToFirst());c.getString(0)}
     private fun insertGlobalGroupPermission(groupId:Long,permissionId:Long,screenId:Long=0L){helper.writableDatabase.insertOrThrow("group_permissions",null,ContentValues().apply{put("group_id",groupId);put("permission_id",permissionId);putNull("station_id");if(screenId>0)put("screen_id",screenId)else putNull("screen_id");put("is_granted",1);put("created_at","2026-12-31 00:00:00")})}
+
+    private fun firstScreenWithThreeLinkedPermissionIds(): Pair<Long, List<Long>> =
+        helper.readableDatabase.rawQuery(
+            """SELECT s.id, sp.permission_id
+               FROM screens s
+               JOIN screen_permissions sp ON sp.screen_id=s.id AND sp.is_granted=1
+               JOIN permissions p ON p.id=sp.permission_id
+               WHERE s.is_active=1 AND s.archived=0
+                 AND p.is_active=1 AND p.is_deleted=0
+               ORDER BY s.id, sp.permission_id""",
+            null
+        ).use { c ->
+            val linkedByScreen = linkedMapOf<Long, MutableList<Long>>()
+            while (c.moveToNext()) {
+                val screenId = c.getLong(0)
+                val permissionIds = linkedByScreen.getOrPut(screenId) { mutableListOf() }
+                if (permissionIds.size < 3) permissionIds.add(c.getLong(1))
+            }
+            val selected = linkedByScreen.entries.firstOrNull { it.value.size >= 3 }
+            assertNotNull("An active screen with at least three linked permissions is required", selected)
+            Pair(selected!!.key, selected.value.take(3))
+        }
 
     private fun firstLinkedScreenId(): Long =
         helper.readableDatabase.rawQuery(
