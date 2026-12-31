@@ -6394,6 +6394,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun grantUserPermissionsBatch(jsonData: String): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireDelegationAdminAccess()) return errorResponse("منح الصلاحيات المباشرة محصور بـ SUPER_ADMIN/ADMIN")
             val actor = requireAuthenticatedSessionUserId() ?: return errorResponse("يجب تسجيل الدخول أولاً")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try {
@@ -6468,6 +6469,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun revokeUserPermission(id: Long): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireDelegationAdminAccess()) return errorResponse("سحب الصلاحيات المباشرة محصور بـ SUPER_ADMIN/ADMIN")
             val actor = requireAuthenticatedSessionUserId() ?: return errorResponse("يجب تسجيل الدخول أولاً")
             if (id <= 0L) return errorResponse("معرف سجل الصلاحية غير صالح")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")

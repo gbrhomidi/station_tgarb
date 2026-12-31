@@ -64,6 +64,83 @@ class MainActivitySecurityGuardsTest {
     }
 
     @Test
+    fun t_grant_user_permissions_batch_rejected_for_station_manager() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "security-manager-batch-grant", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "security-target-batch-grant", 1L)
+        val permission = permissionIdOtherThan("settings.update")
+        useActor(manager)
+        val before = scalar("SELECT COUNT(*) FROM user_permissions WHERE user_id=? AND permission_id=?", target, permission)
+
+        val response = JSONObject(bridge.grantUserPermissionsBatch(
+            JSONObject().put("user_id", target).put("permission_ids", JSONArray().put(permission)).toString()
+        ))
+
+        assertFalse("STATION_MANAGER must not batch-grant direct user permissions: $response", response.optBoolean("success"))
+        assertEquals(before, scalar("SELECT COUNT(*) FROM user_permissions WHERE user_id=? AND permission_id=?", target, permission))
+    }
+
+    @Test
+    fun t_grant_user_permissions_batch_allowed_for_super_admin() {
+        grantPermission(actorId, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "security-target-admin-batch-grant", 1L)
+        val permission = permissionIdOtherThan("settings.update")
+        val before = scalar("SELECT COUNT(*) FROM user_permissions WHERE user_id=? AND permission_id=?", target, permission)
+
+        val response = JSONObject(bridge.grantUserPermissionsBatch(
+            JSONObject().put("user_id", target).put("permission_ids", JSONArray().put(permission)).toString()
+        ))
+
+        assertTrue("SUPER_ADMIN batch permission grant must succeed: $response", response.optBoolean("success"))
+        assertEquals(before + 1, scalar("SELECT COUNT(*) FROM user_permissions WHERE user_id=? AND permission_id=? AND is_granted=1", target, permission))
+    }
+
+    @Test
+    fun t_revoke_user_permission_rejected_for_station_manager() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "security-manager-single-revoke", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "security-target-single-revoke", 1L)
+        val permission = permissionIdOtherThan("settings.update")
+        val grantId = helper.writableDatabase.insertOrThrow("user_permissions", null, ContentValues().apply {
+            put("user_id", target)
+            put("permission_id", permission)
+            put("station_id", 1L)
+            put("is_granted", 1)
+            put("reason", "security guard fixture")
+            put("set_by", actorId)
+            put("set_at", "2026-12-31 00:00:00")
+        })
+        useActor(manager)
+        val before = scalar("SELECT COUNT(*) FROM user_permissions WHERE id=? AND is_granted=1", grantId)
+
+        val response = JSONObject(bridge.revokeUserPermission(grantId))
+
+        assertFalse("STATION_MANAGER must not revoke a direct user permission: $response", response.optBoolean("success"))
+        assertEquals(before, scalar("SELECT COUNT(*) FROM user_permissions WHERE id=? AND is_granted=1", grantId))
+    }
+
+    @Test
+    fun t_revoke_user_permission_allowed_for_super_admin() {
+        grantPermission(actorId, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "security-target-admin-single-revoke", 1L)
+        val permission = permissionIdOtherThan("settings.update")
+        val grantId = helper.writableDatabase.insertOrThrow("user_permissions", null, ContentValues().apply {
+            put("user_id", target)
+            put("permission_id", permission)
+            put("station_id", 1L)
+            put("is_granted", 1)
+            put("reason", "security guard fixture")
+            put("set_by", actorId)
+            put("set_at", "2026-12-31 00:00:00")
+        })
+
+        val response = JSONObject(bridge.revokeUserPermission(grantId))
+
+        assertTrue("SUPER_ADMIN single permission revoke must succeed: $response", response.optBoolean("success"))
+        assertEquals(0, scalar("SELECT COUNT(*) FROM user_permissions WHERE id=? AND is_granted=1", grantId))
+    }
+
+    @Test
     fun t_grant_user_permission_rejected_for_station_manager() {
         val manager = insertUser(roleId("STATION_MANAGER"), "security-manager-grant", 1L)
         grantPermission(manager, "settings.update", 1L)
