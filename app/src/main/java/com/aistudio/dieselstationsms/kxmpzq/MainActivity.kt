@@ -6537,6 +6537,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun getDelegatedPermissions(): String {
             if (!requireIamBridgePermission("settings.read")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireDelegationAdminAccess()) return errorResponse("صلاحية التفويض المتقدم محصورة بـ SUPER_ADMIN/ADMIN")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try { dataResponse(db.getDelegatedPermissions()) } catch (e: Exception) { errorResponse(e.message) }
         }

@@ -659,9 +659,11 @@ class RbacAcceptanceT1ToT25Test {
         helper.writableDatabase.insertOrThrow("user_permissions", null, ContentValues().apply {
             put("user_id", actor)
             put("permission_id", settingsUpdateId)
-            put("station_id", stationId)
+            putNull("station_id")
             put("is_granted", 0)
         })
+        assertFalse("Explicit global DENY must override SUPER_ADMIN for settings.update",
+            helper.hasPermission(actor, "settings.update"))
         val response = JSONObject(bridge.grantDelegatedPermission("{}"))
         assertFalse("Existing settings.update authorization must run before the admin-role guard", response.optBoolean("success"))
         assertEquals("غير مصرح أو انتهت الجلسة", response.optString("error"))
