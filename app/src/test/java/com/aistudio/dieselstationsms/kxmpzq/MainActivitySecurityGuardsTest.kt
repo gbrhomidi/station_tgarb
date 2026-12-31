@@ -9,7 +9,6 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -534,8 +533,10 @@ class MainActivitySecurityGuardsTest {
                 if (permissionIds.size < 3) permissionIds.add(c.getLong(1))
             }
             val selected = linkedByScreen.entries.firstOrNull { it.value.size >= 3 }
-            assertNotNull("An active screen with at least three linked permissions is required", selected)
-            Pair(selected!!.key, selected.value.take(3))
+            val screenPermissions = checkNotNull(selected) {
+                "An active screen with at least three linked permissions is required"
+            }
+            Pair(screenPermissions.key, screenPermissions.value.take(3))
         }
 
     private fun firstLinkedScreenId(): Long =
