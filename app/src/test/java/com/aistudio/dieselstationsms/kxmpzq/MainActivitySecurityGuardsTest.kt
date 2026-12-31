@@ -1,0 +1,248 @@
+package com.aistudio.dieselstationsms.kxmpzq
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.test.core.app.ApplicationProvider
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class MainActivitySecurityGuardsTest {
+    private lateinit var context: Context
+    private lateinit var helper: DatabaseHelper
+    private lateinit var activity: MainActivity
+    private lateinit var bridge: MainActivity.WebAppInterface
+    private val prefsName = "security_guards_" + UUID.randomUUID()
+    private var actorId = 0L
+    private var token = ""
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        DatabaseHelper.closeInstance()
+        context.deleteDatabase(DatabaseHelper.DATABASE_NAME)
+        helper = DatabaseHelper.getInstance(context)
+        actorId = insertUser(roleId("SUPER_ADMIN"), "security-admin", 1L)
+        token = createSessionFor(actorId)
+
+        activity = MainActivity()
+        ContextWrapper::class.java.getDeclaredField("mBase").apply {
+            isAccessible = true
+            set(activity, context)
+        }
+        MainActivity::class.java.getDeclaredField("dbHelper").apply {
+            isAccessible = true
+            set(activity, helper)
+        }
+        MainActivity::class.java.getDeclaredField("geminiHelper").apply {
+            isAccessible = true
+            set(activity, GeminiAIHelper(context))
+        }
+        activity.sharedPrefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        useActor(actorId)
+        bridge = activity.WebAppInterface(context, activity)
+        assertEquals("Security guard tests must use the current schema", 93, helper.writableDatabase.version)
+    }
+
+    @After
+    fun tearDown() {
+        DatabaseHelper.closeInstance()
+        context.deleteDatabase(DatabaseHelper.DATABASE_NAME)
+        context.getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @Test
+    fun t_grant_user_permission_rejected_for_station_manager() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "security-manager-grant", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "security-target-grant", 1L)
+        val permission = permissionIdOtherThan("settings.update")
+        useActor(manager)
+        val before = scalar("SELECT COUNT(*) FROM user_permissions WHERE user_id=? AND permission_id=?", target, permission)
+
+        val response = JSONObject(bridge.grantUserPermission(
+            JSONObject().put("user_id", target).put("permission_id", permission).put("is_granted", true).toString()
+        ))
+
+        assertFalse("STATION_MANAGER must not grant direct user permissions: $response", response.optBoolean("success"))
+        assertEquals(before, scalar("SELECT COUNT(*) FROM user_permissions WHERE user_id=? AND permission_id=?", target, permission))
+    }
+
+    @Test
+    fun t_grant_user_permission_allowed_for_super_admin() {
+        grantPermission(actorId, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "security-target-admin-grant", 1L)
+        val permission = permissionIdOtherThan("settings.update")
+        val before = scalar("SELECT COUNT(*) FROM user_permissions WHERE user_id=? AND permission_id=?", target, permission)
+
+        val response = JSONObject(bridge.grantUserPermission(
+            JSONObject().put("user_id", target).put("permission_id", permission).put("is_granted", true).toString()
+        ))
+
+        assertTrue("SUPER_ADMIN direct permission grant must succeed: $response", response.optBoolean("success"))
+        assertEquals(before + 1, scalar("SELECT COUNT(*) FROM user_permissions WHERE user_id=? AND permission_id=? AND is_granted=1", target, permission))
+    }
+
+    @Test
+    fun t_revoke_user_permissions_batch_rejected_for_station_manager() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "security-manager-revoke", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "security-target-revoke", 1L)
+        val permission = permissionIdOtherThan("settings.update")
+        val grantId = helper.writableDatabase.insertOrThrow("user_permissions", null, ContentValues().apply {
+            put("user_id", target)
+            put("permission_id", permission)
+            put("station_id", 1L)
+            put("is_granted", 1)
+            put("reason", "security guard fixture")
+            put("set_by", actorId)
+            put("set_at", "2026-12-31 00:00:00")
+        })
+        useActor(manager)
+        val before = scalar("SELECT COUNT(*) FROM user_permissions WHERE id=? AND is_granted=1", grantId)
+
+        val response = JSONObject(bridge.revokeUserPermissionsBatch(
+            JSONObject().put("user_permission_ids", JSONArray().put(grantId)).toString()
+        ))
+
+        assertFalse("STATION_MANAGER must not revoke direct user permissions: $response", response.optBoolean("success"))
+        assertEquals(before, scalar("SELECT COUNT(*) FROM user_permissions WHERE id=? AND is_granted=1", grantId))
+    }
+
+    @Test
+    fun t_add_user_to_group_station_manager_same_station_allowed() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "security-manager-group-local", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "security-group-local-target", 1L)
+        val groupId = createGroup("security-local")
+        useActor(manager)
+
+        val response = JSONObject(bridge.addUserToGroup(target, groupId))
+
+        assertTrue("STATION_MANAGER may add a user from its own station: $response", response.optBoolean("success"))
+        assertEquals(1, scalar("SELECT COUNT(*) FROM user_groups WHERE user_id=? AND group_id=? AND is_active=1", target, groupId))
+    }
+
+    @Test
+    fun t_add_user_to_group_station_manager_different_station_rejected() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "security-manager-group-cross", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "security-group-cross-target", 2L)
+        val groupId = createGroup("security-cross")
+        useActor(manager)
+        val before = scalar("SELECT COUNT(*) FROM user_groups WHERE user_id=? AND group_id=?", target, groupId)
+
+        val response = JSONObject(bridge.addUserToGroup(target, groupId))
+
+        assertFalse("STATION_MANAGER must not add a user from another station: $response", response.optBoolean("success"))
+        assertEquals(before, scalar("SELECT COUNT(*) FROM user_groups WHERE user_id=? AND group_id=?", target, groupId))
+    }
+
+    @Test
+    fun t_get_permission_audit_log_rejected_for_supervisor() {
+        val supervisor = insertUser(roleId("SUPERVISOR"), "security-supervisor-audit", 1L)
+        grantPermission(supervisor, "settings.read", 1L)
+        useActor(supervisor)
+
+        val response = JSONObject(bridge.getPermissionAuditLog("{}"))
+
+        assertFalse("SUPERVISOR must not access permission audit log: $response", response.optBoolean("success"))
+    }
+
+    @Test
+    fun t_get_permission_audit_log_allowed_for_super_admin() {
+        grantPermission(actorId, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "security-audit-target", 1L)
+        val permission = permissionIdOtherThan("settings.update")
+        val grant = JSONObject(bridge.grantUserPermission(
+            JSONObject().put("user_id", target).put("permission_id", permission).put("is_granted", true).toString()
+        ))
+        assertTrue("Audit fixture permission change must succeed: $grant", grant.optBoolean("success"))
+
+        val response = JSONObject(bridge.getPermissionAuditLog("{}"))
+
+        assertTrue("SUPER_ADMIN must access permission audit log: $response", response.optBoolean("success"))
+        assertTrue("Audit log must include the fixture permission change",
+            (response.optJSONArray("data") ?: JSONArray()).length() > 0)
+    }
+
+    private fun useActor(userId: Long) {
+        val session = createSessionFor(userId)
+        activity.sharedPrefs.edit().putString("auth_token", session).putLong("user_id", userId).commit()
+    }
+
+    private fun createSessionFor(userId: Long): String {
+        val value = "security-guard-session-" + UUID.randomUUID()
+        assertTrue(helper.createUserSession(userId, value, "2099-12-31 23:59:59") > 0L)
+        return value
+    }
+
+    private fun roleId(code: String): Long =
+        helper.readableDatabase.rawQuery(
+            "SELECT id FROM roles WHERE upper(trim(role_code))=? AND is_active=1 AND is_deleted=0 ORDER BY id LIMIT 1",
+            arrayOf(code)
+        ).use { c -> assertTrue("Required seeded role $code must exist", c.moveToFirst()); c.getLong(0) }
+
+    private fun insertUser(roleId: Long, prefix: String, stationId: Long): Long =
+        helper.writableDatabase.insertOrThrow("users", null, ContentValues().apply {
+            put("uuid", UUID.randomUUID().toString())
+            put("username", prefix + "-" + UUID.randomUUID().toString().take(10))
+            put("password_hash", "security-guard-test-only")
+            put("password_salt", "security-guard-test-only")
+            put("full_name", prefix)
+            put("role_id", roleId)
+            put("station_id", stationId)
+            put("status", "active")
+            put("is_deleted", 0)
+        })
+
+    private fun permissionId(code: String): Long =
+        helper.readableDatabase.rawQuery(
+            "SELECT id FROM permissions WHERE permission_code=? AND is_active=1 AND is_deleted=0 ORDER BY id LIMIT 1",
+            arrayOf(code)
+        ).use { c -> assertTrue("Active permission $code must exist", c.moveToFirst()); c.getLong(0) }
+
+    private fun permissionIdOtherThan(excludedCode: String): Long =
+        helper.readableDatabase.rawQuery(
+            "SELECT id FROM permissions WHERE permission_code<>? AND is_active=1 AND is_deleted=0 ORDER BY id LIMIT 1",
+            arrayOf(excludedCode)
+        ).use { c -> assertTrue("An active permission other than $excludedCode must exist", c.moveToFirst()); c.getLong(0) }
+
+    private fun grantPermission(userId: Long, code: String, stationId: Long) {
+        helper.writableDatabase.insertOrThrow("user_permissions", null, ContentValues().apply {
+            put("user_id", userId)
+            put("permission_id", permissionId(code))
+            put("station_id", stationId)
+            put("is_granted", 1)
+            put("reason", "security guard fixture")
+            put("set_by", actorId)
+            put("set_at", "2026-12-31 00:00:00")
+        })
+    }
+
+    private fun createGroup(prefix: String): Long =
+        helper.writableDatabase.insertOrThrow("groups_table", null, ContentValues().apply {
+            put("uuid", UUID.randomUUID().toString())
+            put("group_name", prefix + "-" + UUID.randomUUID().toString().take(8))
+            put("is_active", 1)
+            put("archived", 0)
+        })
+
+    private fun scalar(sql: String, vararg args: Any): Int =
+        helper.readableDatabase.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { c ->
+            assertTrue("Scalar query returned no row: $sql", c.moveToFirst())
+            c.getInt(0)
+        }
+}
