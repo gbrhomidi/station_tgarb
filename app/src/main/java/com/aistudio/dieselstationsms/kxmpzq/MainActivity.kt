@@ -7124,9 +7124,11 @@ fun getDashboardStats(jsonData: String = "{}"): String {
 
         @JavascriptInterface
         fun getUserGroups(userId: Long): String {
-            if (!requireIamBridgePermission("settings.read")) return errorResponse("غير مصرح أو انتهت الجلسة")
             val currentUserId = requireAuthenticatedSessionUserId()
+                ?: return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (userId <= 0L) return errorResponse("معرف المستخدم غير صالح")
             if (currentUserId != userId) {
+                if (!requireIamBridgePermission("settings.read")) return errorResponse("غير مصرح أو انتهت الجلسة")
                 if (!requireGroupsAdminAccess()) return errorResponse("صلاحية قراءة مجموعات الآخرين محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
                 if (getCurrentRoleCode() == "STATION_MANAGER") {
                     val managerStation = getCurrentManagerStationId()
@@ -7136,7 +7138,6 @@ fun getDashboardStats(jsonData: String = "{}"): String {
                     }
                 }
             }
-            if (userId <= 0L) return errorResponse("معرف المستخدم غير صالح")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try { val c=db.readableDatabase.rawQuery("SELECT g.*, ug.is_active AS membership_active, ug.joined_at FROM user_groups ug JOIN groups_table g ON g.id=ug.group_id WHERE ug.user_id=? ORDER BY g.group_name",arrayOf(userId.toString())); val rows=JSONArray(); c.use { while(it.moveToNext()) { val o=JSONObject(); for(i in 0 until it.columnCount) o.put(it.getColumnName(i),it.getString(i)); rows.put(o) } }; dataResponse(rows) } catch(e:Exception) { errorResponse(e.message) }
         }
