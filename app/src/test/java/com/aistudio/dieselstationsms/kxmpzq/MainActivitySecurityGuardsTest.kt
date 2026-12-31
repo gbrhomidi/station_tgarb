@@ -322,4 +322,182 @@ class MainActivitySecurityGuardsTest {
             assertTrue("Scalar query returned no row: $sql", c.moveToFirst())
             c.getInt(0)
         }
+ 
+    @Test
+    fun t_group_grant_allowed_for_station_manager_same_station() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "group-grant-local", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        val group = createGroup("group-grant-local")
+        useActor(manager)
+        val response = JSONObject(bridge.grantGroupPermission(
+            JSONObject().put("group_id", group).put("permission_id", permissionIdOtherThan("settings.update"))
+                .put("station_id", 1L).toString()
+        ))
+        assertTrue("Same-station group grant must succeed: $response", response.optBoolean("success"))
+    }
+
+    @Test
+    fun t_group_grant_rejected_for_station_manager_wrong_station() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "group-grant-cross", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        val group = createGroup("group-grant-cross")
+        val permission = permissionIdOtherThan("settings.update")
+        useActor(manager)
+        val before = scalar("SELECT COUNT(*) FROM group_permissions WHERE group_id=? AND permission_id=?", group, permission)
+        val response = JSONObject(bridge.grantGroupPermission(
+            JSONObject().put("group_id", group).put("permission_id", permission).put("station_id", 2L).toString()
+        ))
+        assertFalse("Cross-station group grant must fail: $response", response.optBoolean("success"))
+        assertEquals(before, scalar("SELECT COUNT(*) FROM group_permissions WHERE group_id=? AND permission_id=?", group, permission))
+    }
+
+    @Test
+    fun t_group_revoke_batch_rejected_for_station_manager() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "group-revoke-cross", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        val group = createGroup("group-revoke-cross")
+        val permission = permissionIdOtherThan("settings.update")
+        val grantId = helper.grantGroupPermission(JSONObject().put("group_id", group)
+            .put("permission_id", permission).put("station_id", 2L))
+        useActor(manager)
+        val response = JSONObject(bridge.revokeGroupPermissionsBatch(JSONObject()
+            .put("ids", JSONArray().put(grantId)).toString()))
+        assertFalse("Cross-station revoke batch must fail: $response", response.optBoolean("success"))
+        assertEquals(1, scalar("SELECT COUNT(*) FROM group_permissions WHERE id=? AND is_granted=1", grantId))
+    }
+
+    @Test
+    fun t_group_grant_batch_allowed_for_super_admin() {
+        grantPermission(actorId, "settings.update", 1L)
+        val group = createGroup("group-grant-batch-admin")
+        val permission = permissionIdOtherThan("settings.update")
+        val response = JSONObject(bridge.grantGroupPermissionsBatch(JSONObject()
+            .put("group_id", group).put("permission_ids", JSONArray().put(permission))
+            .put("station_id", 1L).toString()))
+        assertTrue("SUPER_ADMIN batch group grant must succeed: $response", response.optBoolean("success"))
+        assertEquals(1, scalar("SELECT COUNT(*) FROM group_permissions WHERE group_id=? AND permission_id=? AND station_id=? AND is_granted=1",
+            group, permission, 1L))
+    }
+
+    @Test
+    fun t_screen_flags_rejected_for_station_manager_wrong_station() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "screen-flags-cross", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        useActor(manager)
+        val screen = firstLinkedScreenId()
+        val payload = screenFlagsPayload(screen)
+        val before = scalar("SELECT COUNT(*) FROM screen_flags WHERE subject_type='role' AND subject_id=? AND screen_id=? AND station_id=2",
+            roleId("CASHIER"), screen)
+        val response = JSONObject(bridge.saveScreenFlagsBatch("role", roleId("CASHIER"), payload, 2L))
+        assertFalse("Cross-station screen flags save must fail: $response", response.optBoolean("success"))
+        assertEquals(before, scalar("SELECT COUNT(*) FROM screen_flags WHERE subject_type='role' AND subject_id=? AND screen_id=? AND station_id=2",
+            roleId("CASHIER"), screen))
+    }
+
+    @Test
+    fun t_screen_flags_allowed_for_station_manager_same_station() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "screen-flags-local", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        useActor(manager)
+        val screen = firstLinkedScreenId()
+        val response = JSONObject(bridge.saveScreenFlagsBatch("role", roleId("CASHIER"), screenFlagsPayload(screen), 1L))
+        assertTrue("Same-station screen flags save must succeed: $response", response.optBoolean("success"))
+    }
+
+    @Test
+    fun t_remove_user_from_group_allowed_for_station_manager_same_station() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "remove-group-local", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "remove-group-local-target", 1L)
+        val group = createGroup("remove-group-local")
+        helper.writableDatabase.insertOrThrow("user_groups", null, ContentValues().apply {
+            put("user_id", target); put("group_id", group); put("is_active", 1); put("created_by", actorId)
+        })
+        useActor(manager)
+        val response = JSONObject(bridge.removeUserFromGroup(target, group))
+        assertTrue("Same-station group removal must succeed: $response", response.optBoolean("success"))
+    }
+
+    @Test
+    fun t_remove_user_from_group_rejected_for_station_manager_wrong_station() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "remove-group-cross", 1L)
+        grantPermission(manager, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "remove-group-cross-target", 2L)
+        val group = createGroup("remove-group-cross")
+        helper.writableDatabase.insertOrThrow("user_groups", null, ContentValues().apply {
+            put("user_id", target); put("group_id", group); put("is_active", 1); put("created_by", actorId)
+        })
+        useActor(manager)
+        val response = JSONObject(bridge.removeUserFromGroup(target, group))
+        assertFalse("Cross-station group removal must fail: $response", response.optBoolean("success"))
+        assertEquals(1, scalar("SELECT COUNT(*) FROM user_groups WHERE user_id=? AND group_id=?", target, group))
+    }
+
+    @Test
+    fun t_get_user_groups_self_read_allowed() {
+        val user = insertUser(roleId("CASHIER"), "self-groups-reader", 1L)
+        grantPermission(user, "settings.read", 1L)
+        val group = createGroup("self-groups")
+        helper.writableDatabase.insertOrThrow("user_groups", null, ContentValues().apply {
+            put("user_id", user); put("group_id", group); put("is_active", 1); put("created_by", actorId)
+        })
+        useActor(user)
+        val response = JSONObject(bridge.getUserGroups(user))
+        assertTrue("Self group membership read must be allowed: $response", response.optBoolean("success"))
+        assertTrue((response.optJSONArray("data") ?: JSONArray()).length() > 0)
+    }
+
+    @Test
+    fun t_get_group_members_station_manager_scoped() {
+        val manager = insertUser(roleId("STATION_MANAGER"), "group-members-scope", 1L)
+        grantPermission(manager, "settings.read", 1L)
+        val local = insertUser(roleId("CASHIER"), "group-member-local", 1L)
+        val remote = insertUser(roleId("CASHIER"), "group-member-remote", 2L)
+        val group = createGroup("group-members-scope")
+        listOf(local, remote).forEach { user ->
+            helper.writableDatabase.insertOrThrow("user_groups", null, ContentValues().apply {
+                put("user_id", user); put("group_id", group); put("is_active", 1); put("created_by", actorId)
+            })
+        }
+        useActor(manager)
+        val response = JSONObject(bridge.getGroupMembers(group))
+        assertTrue("Manager group members query must succeed: $response", response.optBoolean("success"))
+        val rows = response.optJSONArray("data") ?: JSONArray()
+        assertEquals(1, rows.length())
+        assertEquals(local, rows.getJSONObject(0).optLong("id"))
+    }
+
+    @Test
+    fun t_revoke_user_permissions_batch_allowed_for_super_admin() {
+        grantPermission(actorId, "settings.update", 1L)
+        val target = insertUser(roleId("CASHIER"), "batch-revoke-admin-target", 1L)
+        val permission = permissionIdOtherThan("settings.update")
+        val grantId = helper.writableDatabase.insertOrThrow("user_permissions", null, ContentValues().apply {
+            put("user_id", target); put("permission_id", permission); put("station_id", 1L)
+            put("is_granted", 1); put("reason", "security guard test"); put("set_by", actorId)
+            put("set_at", "2026-12-31 00:00:00")
+        })
+        val response = JSONObject(bridge.revokeUserPermissionsBatch(JSONObject()
+            .put("user_permission_ids", JSONArray().put(grantId)).toString()))
+        assertTrue("SUPER_ADMIN batch user permission revoke must succeed: $response", response.optBoolean("success"))
+        assertEquals(0, scalar("SELECT COUNT(*) FROM user_permissions WHERE id=? AND is_granted=1", grantId))
+    }
+
+    private fun firstLinkedScreenId(): Long =
+        helper.readableDatabase.rawQuery(
+            """SELECT s.id FROM screens s JOIN screen_permissions sp
+               ON sp.screen_id=s.id AND sp.is_granted=1
+               JOIN permissions p ON p.id=sp.permission_id
+               WHERE s.is_active=1 AND s.archived=0 AND p.is_active=1 AND p.is_deleted=0
+               ORDER BY s.id LIMIT 1""", null
+        ).use { c -> assertTrue("Active screen with linked permission required", c.moveToFirst()); c.getLong(0) }
+
+    private fun screenFlagsPayload(screenId: Long): String =
+        JSONObject().put("flags", JSONArray().put(JSONObject().apply {
+            put("screen_id", screenId); put("is_granted", true); put("can_read", true)
+            put("can_write", false); put("can_update", false); put("can_delete", false)
+            put("can_search", false); put("can_print", false); put("can_export", false)
+            put("can_import", false); put("can_approve", false)
+        })).toString()
+
 }

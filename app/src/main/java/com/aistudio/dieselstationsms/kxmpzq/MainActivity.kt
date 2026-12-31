@@ -6591,19 +6591,52 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun getGroupScreenPermissionIds(groupId: Long, screenId: Long): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireGroupsAdminAccess()) return errorResponse("إدارة صلاحيات المجموعات محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
-            return try { dataResponse(db.getGroupScreenPermissionIds(groupId, screenId)) } catch (e: Exception) { errorResponse(e.message) }
+            return try {
+                if (getCurrentRoleCode() == "STATION_MANAGER") {
+                    val station = getCurrentManagerStationId()
+                        ?: return errorResponse("محطة المدير غير محددة")
+                    val rows = JSONArray()
+                    db.readableDatabase.rawQuery(
+                        """SELECT DISTINCT permission_id FROM group_permissions
+                           WHERE group_id=? AND screen_id=? AND is_granted=1
+                             AND (station_id IS NULL OR station_id=?)
+                           ORDER BY permission_id""".trimIndent(),
+                        arrayOf(groupId.toString(), screenId.toString(), station.toString())
+                    ).use { c -> while (c.moveToNext()) rows.put(c.getLong(0)) }
+                    dataResponse(rows)
+                } else dataResponse(db.getGroupScreenPermissionIds(groupId, screenId))
+            } catch (e: Exception) { errorResponse(e.message) }
         }
 
         @JavascriptInterface
         fun getGroupPermissionIds(groupId: Long): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireGroupsAdminAccess()) return errorResponse("إدارة صلاحيات المجموعات محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
-            return try { dataResponse(db.getGroupPermissionIds(groupId)) } catch (e: Exception) { errorResponse(e.message) }
+            return try {
+                if (getCurrentRoleCode() == "STATION_MANAGER") {
+                    val station = getCurrentManagerStationId()
+                        ?: return errorResponse("محطة المدير غير محددة")
+                    val rows = JSONArray()
+                    db.readableDatabase.rawQuery(
+                        """SELECT DISTINCT permission_id FROM group_permissions
+                           WHERE group_id=? AND is_granted=1
+                             AND (station_id IS NULL OR station_id=?)
+                           ORDER BY permission_id""".trimIndent(),
+                        arrayOf(groupId.toString(), station.toString())
+                    ).use { c -> while (c.moveToNext()) rows.put(c.getLong(0)) }
+                    dataResponse(rows)
+                } else dataResponse(db.getGroupPermissionIds(groupId))
+            } catch (e: Exception) { errorResponse(e.message) }
         }
 
         @JavascriptInterface
         fun getGroupPermissions(): String {
+            // TODO(rbac-security): getGroupPermissions() lacks requireGroupsAdminAccess() guard.
+            // Discovered during group_permissions audit (base 8586d4e3).
+            // Fix scheduled for next RBAC security round. Tracked in PR #2.
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try { dataResponse(db.getGroupPermissions()) } catch (e: Exception) { errorResponse(e.message) }
@@ -6612,9 +6645,15 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun grantGroupPermission(jsonData: String): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireGroupsAdminAccess()) return errorResponse("إدارة صلاحيات المجموعات محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
+            val currentRole = getCurrentRoleCode()
+            val managerStation = if (currentRole == "STATION_MANAGER") getCurrentManagerStationId() else null
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
             return try {
                 val data = JSONObject(jsonData)
+                if (currentRole == "STATION_MANAGER" &&
+                    (managerStation == null || data.optLong("station_id", -1L) != managerStation)
+                ) return errorResponse("STATION_MANAGER can only manage group permissions for their own station")
                 successResponse(db.grantGroupPermission(data), "تم ربط الصلاحية بالمجموعة بنجاح")
             } catch (e: Exception) { errorResponse(e.message) }
         }
@@ -6622,21 +6661,66 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun grantGroupPermissionsBatch(jsonData: String): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
-            val db=getDbHelper()?:return errorResponse("قاعدة البيانات غير متاحة")
-            return try{dataResponse(db.grantGroupPermissionsBatch(JSONObject(jsonData)))}catch(e:Exception){errorResponse(e.message)}
+            if (!requireGroupsAdminAccess()) return errorResponse("إدارة صلاحيات المجموعات محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
+            val currentRole = getCurrentRoleCode()
+            val managerStation = if (currentRole == "STATION_MANAGER") getCurrentManagerStationId() else null
+            val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
+            return try {
+                val data = JSONObject(jsonData)
+                if (currentRole == "STATION_MANAGER" &&
+                    (managerStation == null || data.optLong("station_id", -1L) != managerStation)
+                ) return errorResponse("STATION_MANAGER can only manage group permissions for their own station")
+                dataResponse(db.grantGroupPermissionsBatch(data))
+            } catch (e: Exception) { errorResponse(e.message) }
         }
 
         @JavascriptInterface
         fun revokeGroupPermissionsBatch(jsonData: String): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
-            val db=getDbHelper()?:return errorResponse("قاعدة البيانات غير متاحة")
-            return try{dataResponse(db.revokeGroupPermissionsBatch(JSONObject(jsonData)))}catch(e:Exception){errorResponse(e.message)}
+            if (!requireGroupsAdminAccess()) return errorResponse("إدارة صلاحيات المجموعات محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
+            val currentRole = getCurrentRoleCode()
+            val managerStation = if (currentRole == "STATION_MANAGER") getCurrentManagerStationId() else null
+            val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
+            return try {
+                val input = JSONObject(jsonData)
+                // Accept the bridge contract's "ids" and the existing DB helper's legacy key.
+                val ids = input.optJSONArray("ids") ?: input.optJSONArray("group_permission_ids")
+                    ?: return errorResponse("قائمة سجلات صلاحيات المجموعة مطلوبة")
+                if (currentRole == "STATION_MANAGER") {
+                    if (managerStation == null) return errorResponse("محطة المدير غير محددة")
+                    // Validate the complete batch before the DB helper can update any row.
+                    for (i in 0 until ids.length()) {
+                        val id = ids.optLong(i, 0L)
+                        if (id <= 0L) return errorResponse("معرف سجل صلاحية المجموعة غير صالح")
+                        val rowStation = db.readableDatabase.rawQuery(
+                            "SELECT station_id FROM group_permissions WHERE id=?",
+                            arrayOf(id.toString())
+                        ).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+                        if (rowStation == null || rowStation != managerStation) {
+                            return errorResponse("STATION_MANAGER can only revoke group permissions for their own station")
+                        }
+                    }
+                }
+                dataResponse(db.revokeGroupPermissionsBatch(JSONObject().put("group_permission_ids", ids)))
+            } catch (e: Exception) { errorResponse(e.message) }
         }
 
         @JavascriptInterface
         fun revokeGroupPermission(id: Long): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireGroupsAdminAccess()) return errorResponse("إدارة صلاحيات المجموعات محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
+            val currentRole = getCurrentRoleCode()
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
+            if (currentRole == "STATION_MANAGER") {
+                val managerStation = getCurrentManagerStationId()
+                val rowStation = db.readableDatabase.rawQuery(
+                    "SELECT station_id FROM group_permissions WHERE id=?",
+                    arrayOf(id.toString())
+                ).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+                if (managerStation == null || rowStation == null || rowStation != managerStation) {
+                    return errorResponse("STATION_MANAGER can only revoke group permissions for their own station")
+                }
+            }
             return try { val rows = db.revokeGroupPermission(id); successResponse(rows > 0, if (rows > 0) "تم إلغاء الربط" else "لم يتم العثور على الربط") } catch (e: Exception) { errorResponse(e.message) }
         }
 
@@ -6733,6 +6817,14 @@ fun getDashboardStats(jsonData: String = "{}"): String {
         @JavascriptInterface
         fun saveScreenFlagsBatch(subjectType: String, subjectId: Long, flagsJson: String, stationId: Long = 0L): String {
             if (!requireIamBridgePermission("settings.update")) return errorResponse("غير مصرح أو انتهت الجلسة")
+            if (!requireGroupsAdminAccess()) return errorResponse("إدارة أعلام الشاشات محصورة بـ SUPER_ADMIN/ADMIN/STATION_MANAGER")
+            val currentRole = getCurrentRoleCode()
+            if (currentRole == "STATION_MANAGER") {
+                val managerStation = getCurrentManagerStationId()
+                if (managerStation == null || stationId != managerStation) {
+                    return errorResponse("STATION_MANAGER can only save flags for their own station")
+                }
+            }
             val actorId = requireAuthenticatedSessionUserId() ?: return errorResponse("يجب تسجيل الدخول أولاً")
             if (subjectType !in setOf("role", "user", "group") || subjectId <= 0L || stationId < 0L) return errorResponse("معلمات المصفوفة غير صالحة")
             val db = getDbHelper() ?: return errorResponse("قاعدة البيانات غير متاحة")
