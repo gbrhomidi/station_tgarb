@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: rbac-31-validation-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   rbac-regression:
