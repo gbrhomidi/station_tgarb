@@ -534,7 +534,7 @@ class RbacAcceptanceT1ToT25Test {
             c.getString(0)
         }
 
-    private fun grantRoleRead(roleId: Long, code: String, grantStationId: Long) {
+    private fun grantRoleRead(roleId: Long, code: String, grantStationId: Long?) {
         val db = helper.writableDatabase
         val action = db.rawQuery(
             "SELECT action FROM permissions WHERE permission_code=? AND is_active=1 AND is_deleted=0 LIMIT 1",
@@ -589,8 +589,8 @@ class RbacAcceptanceT1ToT25Test {
         val roles = listOf("STATION_MANAGER", "CASHIER", "VIEWER")
         roles.forEach { code ->
             val role = roleId(code)
-            grantRoleRead(role, "settings.read", stationId)
-            grantRoleRead(role, "settings.update", stationId)
+            grantRoleRead(role, "settings.read", null)
+            grantRoleRead(role, "settings.update", null)
             val user = insertUser(role, "delegation-denied-$code")
             val session = createSessionFor(user)
             activity.sharedPrefs.edit().putString("auth_token", session).putLong("user_id", user).commit()
