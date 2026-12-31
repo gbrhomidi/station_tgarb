@@ -7087,7 +7087,7 @@ fun getDashboardStats(jsonData: String = "{}"): String {
             return try {
                 val role = getCurrentRoleCode()
                 val stationId = if (role == "STATION_MANAGER") getCurrentManagerStationId() ?: return errorResponse("محطة المدير غير محددة") else null
-                val sql = "SELECT u.id,u.username,u.full_name,ug.is_active,ug.joined_at FROM user_groups ug JOIN users u ON u.id=ug.user_id WHERE ug.group_id=?" + if (stationId != null) " AND u.station_id=?" else "" + " ORDER BY u.full_name"
+                val sql = "SELECT u.id,u.username,u.full_name,ug.is_active,ug.joined_at FROM user_groups ug JOIN users u ON u.id=ug.user_id WHERE ug.group_id=?" + (if (stationId != null) " AND u.station_id=?" else "") + " ORDER BY u.full_name"
                 val args = if (stationId != null) arrayOf(groupId.toString(), stationId.toString()) else arrayOf(groupId.toString())
                 val c=db.readableDatabase.rawQuery(sql,args); val rows=JSONArray()
                 c.use { while(it.moveToNext()) rows.put(JSONObject().put("id",it.getLong(0)).put("username",it.getString(1)).put("full_name",it.getString(2)).put("is_active",it.getInt(3)==1).put("joined_at",it.getString(4))) }
