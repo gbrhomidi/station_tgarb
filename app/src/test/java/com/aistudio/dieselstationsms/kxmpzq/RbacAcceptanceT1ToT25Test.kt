@@ -586,7 +586,7 @@ class RbacAcceptanceT1ToT25Test {
         val db = helper.writableDatabase
         val target = insertUser(cashierRoleId, "delegation-target")
         val permission = permissionId(activePermissionCode())
-        val roles = listOf("STATION_MANAGER", "CASHIER", "VIEWER")
+        val roles = listOf("STATION_MANAGER", "CASHIER", "SUPERVISOR")
         roles.forEach { code ->
             val role = roleId(code)
             grantRoleRead(role, "settings.read", null)
