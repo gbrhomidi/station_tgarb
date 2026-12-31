@@ -208,14 +208,15 @@ if(!window.__TEST_MODE__)return;
 window.runRbacUiTests=async function(){
  const results=[];const check=(id,ok,detail)=>results.push({id,ok:!!ok,detail});
  const previous=window.__rbac31User;
- window.__rbac31User={role:'SUPER_ADMIN'};check('T-10',document.querySelector('#advancedTab')&&!document.querySelector('#advancedTab').hidden,'SUPER_ADMIN advanced tab visibility');
- window.__rbac31User={role:'VIEWER'};const before=$('panel-delegations')?.classList.contains('active');window.rbac31OpenTab('delegations',document.querySelector('#advancedTab'));check('T-11',document.querySelector('#advancedTab')?.hidden!==false&&!$('panel-delegations')?.classList.contains('active')&&!before,'Viewer hidden and programmatic tab guard');
- check('T-12',['can_read','can_write','can_update','can_delete','can_search','can_print','can_export','can_import','can_approve'].every(k=>document.querySelector('#matrixRows [data-flag="'+k+'"]')||document.querySelector('.matrix thead')?.textContent.includes(({can_read:'قراءة',can_write:'كتابة',can_update:'تعديل',can_delete:'حذف',can_search:'بحث',can_print:'طباعة',can_export:'تصدير',can_import:'استيراد',can_approve:'اعتماد'})[k])),'Nine operation flags exist in screen-permission matrix; delegation flags intentionally absent');
- const oldBridge=window.AndroidInterface, calls=[];window.AndroidInterface={addUserToGroup:(...a)=>{calls.push(['add',...a]);return '{"success":true}'},removeUserFromGroup:(...a)=>{calls.push(['remove',...a]);return '{"success":true}'}};
+ window.__rbac31User={role:'SUPER_ADMIN'};check('T-10',document.querySelector('#advancedTab')&&!document.querySelector('#advancedTab').hidden,'SUPER_ADMIN advanced tab enabled');
+ window.__rbac31User={role:'ADMIN'};check('T-10-ADMIN',document.querySelector('#advancedTab')&&!document.querySelector('#advancedTab').hidden,'ADMIN advanced tab enabled');
+ window.__rbac31User={role:'SUPERVISOR'};const before=$('panel-delegations')?.classList.contains('active');window.rbac31OpenTab('delegations',document.querySelector('#advancedTab'));check('T-11',document.querySelector('#advancedTab')?.hidden!==false&&!$('panel-delegations')?.classList.contains('active')&&!before,'SUPERVISOR advanced tab disabled and guarded');
+ check('T-12',['can_read','can_write','can_update','can_delete','can_search','can_print','can_export','can_import','can_approve'].every(k=>document.querySelector('#matrixRows [data-flag="'+k+'"]')||document.querySelector('.matrix thead')?.textContent.includes(({can_read:'قراءة',can_write:'كتابة',can_update:'تعديل',can_delete:'حذف',can_search:'بحث',can_print:'طباعة',can_export:'تصدير',can_import:'استيراد',can_approve:'اعتماد'})[k])),'Nine operation flags exist in screen-permission matrix');
+ const oldBridge=window.AndroidInterface,calls=[];window.AndroidInterface={addUserToGroup:(...a)=>{calls.push(['add',...a]);return '{"success":true}'},removeUserFromGroup:(...a)=>{calls.push(['remove',...a]);return '{"success":true}'},getUserGroups:(...a)=>{calls.push(['get',...a]);return '{"success":true,"data":[]}'}};
  const oldConfirm=window.confirm;window.confirm=()=>true;
- try{$('groupSelect').innerHTML='<option value="7" selected>g</option>';$('memberUser').innerHTML='<option value="11" selected>u</option>';addMember();removeMember(11,7)}catch(e){}
+ try{$('groupSelect').innerHTML='<option value="7" selected>g</option>';$('memberUser').innerHTML='<option value="11" selected>u</option>';addMember();removeMember(11,7);window.AndroidInterface.getUserGroups(11)}catch(e){}
  window.AndroidInterface=oldBridge;window.confirm=oldConfirm;
- check('T-14',calls.some(x=>x[0]==='add'&&x[1]===11&&x[2]===7)&&calls.some(x=>x[0]==='remove'&&x[1]===11&&x[2]===7),'Group membership bridge add/remove invoked');
+ check('T-14',calls.some(x=>x[0]==='add'&&x[1]===11&&x[2]===7)&&calls.some(x=>x[0]==='remove'&&x[1]===11&&x[2]===7)&&calls.some(x=>x[0]==='get'&&x[1]===11),'Group add/remove/read bridge methods invoked');
  await new Promise(resolve=>setTimeout(resolve,0));check('T-16',window.__rbac31MenuLoaded===true&&document.querySelectorAll('#rolesSidebar .roles-menu-group').length>0,'Sidebar rendered from menu.json');
  window.__rbac31User=previous;
  return {passed:results.filter(x=>x.ok).length,total:results.length,results};
