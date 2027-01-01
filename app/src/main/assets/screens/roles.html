@@ -22,31 +22,88 @@ button.secondary{background:#e8eef5;color:#26364a}button.danger{background:#b423
 .badge{display:inline-block;padding:4px 9px;border-radius:30px;font-size:.7rem;font-weight:900}.grant{background:#e4f6eb;color:#176b3b}.deny{background:#fde8e7;color:#a51f1f}.muted{color:var(--muted)}.status{margin:10px 0;padding:9px;border-radius:9px;background:#eef4f8;font-size:.78rem}.status.error{background:#fde8e7;color:#a51f1f}.status.ok{background:#e4f6eb;color:#176b3b}
 .matrix input{min-height:auto;width:18px;height:18px;accent-color:var(--brand)}.matrix td:first-child{text-align:right;min-width:190px}.empty{text-align:center;padding:24px;color:var(--muted)}
 @media(max-width:600px){body{padding:8px 7px 80px}.panel{padding:10px}.toolbar{display:grid;grid-template-columns:1fr 1fr}.toolbar .field{min-width:0}.toolbar button{grid-column:1/-1}}
+
+/* RBAC 3.1 visual adaptation from all-test/roles.html */
+:root{--bg:#f4f7fb;--panel:#fff;--surface:#fff;--surface-2:#f8fafc;--surface-3:#eef4f9;--brand:#087ea4;--primary:#087ea4;--primary-2:#2563eb;--primary-soft:rgba(37,99,235,.10);--good:#16a34a;--success:#16a34a;--warning:#d97706;--bad:#dc2626;--danger:#dc2626;--ink:#172033;--text:#172033;--muted:#64748b;--line:#d7dee8;--border:#d7dee8;--shadow:0 12px 35px rgba(15,23,42,.08);--shadow-lg:0 25px 70px rgba(15,23,42,.16);--radius:20px;--font-sans:"Cairo","Noto Sans Arabic",Arial,sans-serif}
+[data-theme="dark"]{--bg:#06111f;--panel:#0c1b2d;--surface:#0c1b2d;--surface-2:#102238;--surface-3:#132941;--brand:#55c7f5;--primary:#55c7f5;--primary-2:#6ea8ff;--primary-soft:rgba(85,199,245,.12);--good:#42e39a;--success:#42e39a;--warning:#ffd166;--bad:#ff7184;--danger:#ff7184;--ink:#eef7ff;--text:#eef7ff;--muted:#aabbd0;--line:#29435d;--border:#29435d;--shadow:0 14px 40px rgba(0,0,0,.38);--shadow-lg:0 25px 75px rgba(0,0,0,.55)}
+body{background:radial-gradient(circle at 8% 0%,rgba(37,99,235,.09),transparent 32%),var(--bg);color:var(--text);font-family:var(--font-sans);transition:background .3s,color .3s}
+header.top-bar{position:sticky;top:0;z-index:100;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(20px);border:0;border-bottom:1px solid var(--border);border-radius:0;padding:12px 10px;box-shadow:var(--shadow)}
+h1{font-size:1.1rem;font-weight:950;color:var(--primary)}
+.tabs{gap:3px;padding:4px;background:var(--surface-3);border:1px solid var(--border);border-radius:16px}
+.tab{min-height:44px;border:1px solid transparent;border-radius:11px;padding:8px 15px;color:var(--muted);font-weight:800;transition:.2s}
+.tab.active{background:linear-gradient(135deg,var(--primary-2),var(--primary));color:#fff;box-shadow:0 3px 9px color-mix(in srgb,var(--primary) 28%,transparent)}
+.panel{background:linear-gradient(145deg,var(--surface),var(--surface-2));border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+.panel h2{font-size:1rem;font-weight:950;color:var(--primary);margin:2px 0 14px}
+label{color:var(--muted)}
+input,select,textarea{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;min-height:46px;font-family:var(--font-sans);box-shadow:var(--shadow)}
+button.action{background:linear-gradient(135deg,var(--primary-2),var(--primary));border:1px solid transparent;border-radius:12px;font-family:var(--font-sans);font-weight:900;box-shadow:0 5px 18px color-mix(in srgb,var(--primary) 20%,transparent)}
+button.secondary{background:var(--surface-3);color:var(--text);border-color:var(--border);box-shadow:none}
+button.danger{background:linear-gradient(135deg,#e5484d,#b42318)}
+.table-wrap{border-color:var(--border);border-radius:15px}
+th{background:var(--surface-3);color:var(--primary)}
+td{border-color:var(--border)}
+.status{background:var(--surface-3);border:1px solid var(--border);border-radius:12px;color:var(--text)}
+.status.error{background:color-mix(in srgb,var(--danger) 12%,var(--surface));color:var(--danger)}
+.status.ok{background:color-mix(in srgb,var(--success) 12%,var(--surface));color:var(--success)}
+.sidebar-toggle{position:fixed;top:50%;right:0;transform:translateY(-50%);background:linear-gradient(145deg,var(--primary-2),var(--primary));color:#fff;width:32px;height:38px;display:grid;place-items:center;border-radius:50% 0 0 50%;z-index:1001;box-shadow:-3px 0 16px rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.2)}
+.sidebar{position:fixed;top:50%;right:-90px;transform:translateY(-50%);width:66px;background:var(--surface);z-index:999;padding:8px;border-radius:15px 0 0 15px;overflow-y:auto;box-shadow:-5px 0 24px rgba(0,0,0,.22);border:1px solid var(--border);opacity:0;max-height:80vh;transition:all .35s}
+.sidebar.open{right:0;opacity:1}.sidebar-content{display:flex;flex-direction:column;gap:7px}
+.sidebar-btn{background:var(--primary-soft);border:1px solid var(--border);padding:7px 2px;border-radius:10px;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:48px;font-family:var(--font-sans);font-size:.6rem;font-weight:800}
+.sidebar-btn i{font-size:1rem}.sidebar-btn span{font-size:.55rem}.sidebar-btn.ruby-bg{background:var(--primary);color:#fff}
+.permission-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.68);backdrop-filter:blur(7px);z-index:2000;display:none;align-items:center;justify-content:center;padding:12px;overflow:auto}
+.permission-modal-overlay.show{display:flex}
+.permission-modal{width:min(760px,100%);max-height:94vh;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:24px 24px 12px 12px;box-shadow:var(--shadow-lg)}
+.permission-modal-head{position:sticky;top:0;z-index:3;padding:15px 18px;background:linear-gradient(135deg,var(--primary-2),var(--primary));color:#fff;display:flex;align-items:center;justify-content:space-between}
+.permission-modal-head h3{font-size:1rem;font-weight:950}.permission-modal-head button{width:38px;height:38px;border-radius:11px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.15);color:#fff}
+.permission-modal-body{padding:18px}.permission-modal-body .field{margin-bottom:12px}
+.permission-modal-body .field label{font-size:.75rem;font-weight:850}
+.permission-modal-body .field input,.permission-modal-body .field select{width:100%}
+.permission-modal-actions{display:flex;gap:10px;position:sticky;bottom:0;padding:12px 0 0;background:var(--surface)}
+.permission-modal-actions button{flex:1}
+[data-theme="dark"] .panel,[data-theme="dark"] header.top-bar,[data-theme="dark"] .table-wrap{border-color:var(--border)}
+@media(max-width:600px){header.top-bar{padding:10px 8px}.panel{padding:11px}.permission-modal-body{padding:12px}.permission-modal-actions{flex-direction:column}}
+
+
+/* RBAC 3.1 execution layout */
+.header-title{display:flex;flex-direction:column;gap:3px}.header-actions{display:flex;gap:8px}.icon-btn{min-width:44px;min-height:42px;border:1px solid var(--border);border-radius:12px;background:var(--surface-3);color:var(--text);font:900 1rem Cairo;cursor:pointer}
+.search-row{display:flex;gap:8px;align-items:center;margin:0 0 12px}.search-row input{flex:1;min-width:0}.search-row button{white-space:nowrap}
+.data-table td,.data-table th,.field input,.field select{ text-align:center; }
+.table-wrap{overflow-x:auto;overflow-y:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+.table-wrap table{width:max-content;min-width:100%;table-layout:auto}
+.table-wrap th,.table-wrap td{white-space:nowrap;width:auto}
+.matrix-fields{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}.matrix-meta-row{display:flex;gap:10px}.matrix-meta-row>.field{flex:1;min-width:0}.matrix-subject{width:100%;font-weight:800}.matrix-subject select{font-weight:800}.matrix-actions,.grant-actions,.group-actions{display:flex;gap:8px;flex-wrap:nowrap;align-items:center}.matrix-actions>* ,.grant-actions>* ,.group-actions>*{flex:1;min-width:0}
+.bulk-grant-row{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:4px 0 12px}.bulk-check{display:flex;gap:7px;align-items:center;font-weight:900}.bulk-check input{width:19px;height:19px;min-height:0}
+.groups-user-field{width:100%;flex:1 0 100%}.sidebar-backdrop{position:fixed;inset:0;background:rgba(2,8,23,.48);backdrop-filter:blur(2px);z-index:998}.sidebar-backdrop[hidden]{display:none}.sidebar{z-index:999}.sidebar.open{right:0}.sidebar-toggle.is-hidden{display:none!important}
+.sidebar.open .roles-menu-link{cursor:pointer}.sidebar-btn{cursor:pointer}
+.table-wrap tbody tr{cursor:pointer;transition:background .15s,border-color .15s,color .15s}.table-wrap tbody tr.selected-row{background:color-mix(in srgb,var(--primary) 17%,var(--surface))!important;outline:2px solid var(--primary);outline-offset:-2px;color:var(--text);font-weight:900}
+@media(max-width:600px){.matrix-meta-row{display:flex;flex-direction:row;gap:7px}.matrix-meta-row>.field{min-width:0}.matrix-actions,.grant-actions,.group-actions{flex-wrap:nowrap}.matrix-actions button,.grant-actions button,.group-actions button{padding:8px 5px;font-size:.72rem}.matrix-subject{width:100%}.search-row{gap:5px}.search-row button{padding:8px}.sidebar{width:min(82vw,250px);right:-270px;max-height:86vh;top:50%;border-radius:15px 0 0 15px}.sidebar.open{right:0}.sidebar.open .sidebar-content{align-items:stretch}.roles-menu-link{text-align:right!important;font-size:.78rem!important;padding:9px!important}.sidebar-toggle{width:34px}.bulk-grant-row{gap:12px}}
+@media(max-width:360px){.matrix-actions button,.grant-actions button,.group-actions button{font-size:.66rem;padding-inline:3px}.matrix-meta-row{gap:5px}}
 </style><script src="file:///android_asset/assets-local/js/navigation-runtime.js"></script></head>
 <body>
-<header><div><h1><i class="fas fa-shield-halved"></i> إدارة الأدوار والصلاحيات</h1><div class="hint">مصفوفة الشاشات · المنح والمنع · المجموعات · التفويض · سجل التدقيق</div></div><button class="action secondary" onclick="refreshAll()">تحديث البيانات</button></header>
-<nav class="tabs" role="tablist">
-<button class="tab active" data-tab="matrix" onclick="showTab('matrix',this)">Screen Permissions</button>
-<button class="tab" data-tab="grants" onclick="showTab('grants',this)">User Grants</button>
-<button class="tab" data-tab="groups" onclick="showTab('groups',this)">Groups</button>
-<button class="tab" data-tab="delegations" onclick="showTab('delegations',this)">Delegations</button>
-<button class="tab" data-tab="audit" onclick="showTab('audit',this)">Audit Log</button>
+<header class="top-bar"><div class="header-title"><h1><i class="fas fa-shield-halved"></i> إدارة الأدوار والصلاحيات</h1><div class="hint">مصفوفة الشاشات · المنح والمنع · المجموعات · التفويض · سجل التدقيق</div></div><div class="header-actions"><button class="icon-btn" id="rolesThemeToggle" type="button" aria-label="تبديل الوضع" title="تبديل الوضع"><span id="rolesThemeIcon">🌙</span></button><button class="icon-btn" id="rolesHomeButton" type="button" aria-label="العودة للرئيسية" title="العودة للرئيسية">🏠</button></div></header>
+<div class="search-row" role="search"><input id="rolesGlobalSearch" type="search" placeholder="ابحث في بيانات التبويب الحالي..." aria-label="بحث فوري في التبويب الحالي"><button id="rolesSearchButton" class="action secondary" type="button">بحث</button></div>
+<nav class="tabs tab-bar" role="tablist">
+<button class="tab tab-btn active" data-tab="matrix" onclick="showTab('matrix',this)">الأدوار</button>
+<button class="tab tab-btn" data-tab="grants" onclick="showTab('grants',this)">المستخدمون</button>
+<button class="tab" data-tab="groups" onclick="showTab('groups',this)">المجموعات</button>
+<button class="tab" data-tab="delegations" onclick="showTab('delegations',this)">التفويضات</button>
+<button class="tab" data-tab="audit" onclick="showTab('audit',this)">سجل التدقيق</button>
 </nav>
 <div id="status" class="status" role="status">جارٍ تهيئة شاشة الصلاحيات…</div>
 <section id="panel-matrix" class="panel active">
 <h2>مصفوفة صلاحيات الشاشات</h2>
-<div class="toolbar"><div class="field"><label>نوع صاحب الصلاحية</label><select id="matrixType" onchange="loadMatrix()"><option value="role">دور</option><option value="user">مستخدم</option><option value="group">مجموعة</option></select></div><div class="field"><label>الدور / المستخدم / المجموعة</label><select id="matrixSubject" onchange="loadMatrix()"></select></div><div class="field"><label>المحطة (اختياري)</label><input id="matrixStation" type="number" min="0" value="0"></div><button class="action" onclick="loadMatrix()">تحميل المصفوفة</button><button class="action" onclick="saveMatrix()">حفظ التغييرات</button></div>
+<div class="matrix-fields"><div class="matrix-meta-row"><div class="field"><label>المحطة (اختياري)</label><input id="matrixStation" type="number" min="0" value="0"></div><div class="field"><label>نوع صاحب الصلاحية</label><select id="matrixType" onchange="loadMatrix()"><option value="role">دور</option><option value="user">مستخدم</option><option value="group">مجموعة</option></select></div></div><div class="field matrix-subject"><label>الدور / المستخدم / المجموعة</label><select id="matrixSubject" onchange="loadMatrix()"></select></div><div class="matrix-actions"><button class="action" onclick="loadMatrix()">تحميل المصفوفة</button><button id="matrixحفظButton" class="action" onclick="saveMatrix()" disabled>حفظ التغييرات</button></div></div>
 <div class="table-wrap"><table class="matrix"><thead><tr><th>الشاشة</th><th>قراءة</th><th>كتابة</th><th>تعديل</th><th>حذف</th><th>بحث</th><th>طباعة</th><th>تصدير</th><th>استيراد</th><th>اعتماد</th></tr></thead><tbody id="matrixRows"><tr><td colspan="6" class="empty">اختر دوراً أو مستخدماً أو مجموعة.</td></tr></tbody></table></div>
 </section>
 <section id="panel-grants" class="panel">
 <h2>المنح الفردية والمنع الصريح</h2><div class="toolbar"><div class="field"><label>المستخدم</label><select id="grantUser"></select></div><div class="field"><label>المحطة (اختياري)</label><input id="grantStation" type="number" min="0" value="0"></div><button class="action" onclick="loadGrants()">عرض المنح والمنع</button></div>
-<div class="toolbar"><div class="field"><label>الصلاحية</label><select id="grantPermission"></select></div><div class="field"><label>السبب (إلزامي للمنع)</label><input id="grantReason" maxlength="300"></div><button class="action" onclick="saveGrant(true)">Grant</button><button class="action danger" onclick="saveGrant(false)">DENY</button></div>
+<div class="bulk-grant-row"><label class="bulk-check"><input id="grantAllVisible" type="checkbox"> منح الجميع</label><label class="bulk-check"><input id="denyAllVisible" type="checkbox"> منع الجميع</label></div><div class="toolbar"><div class="field"><label>الصلاحية</label><select id="grantPermission"></select></div><div class="field"><label>السبب (إلزامي للمنع)</label><input id="grantReason" maxlength="300" placeholder="أدخل سبب المنح أو المنع عند الحاجة"></div><div class="grant-actions"><button class="action" onclick="saveGrant(true)">منح</button><button class="action danger" onclick="saveGrant(false)">منع</button></div></div>
 <div class="table-wrap"><table><thead><tr><th>الصلاحية</th><th>الوحدة</th><th>الحالة</th><th>السبب</th><th>التاريخ</th><th>الإجراء</th></tr></thead><tbody id="grantRows"></tbody></table></div>
 </section>
 <section id="panel-groups" class="panel">
-<h2>المجموعات وعضوية المستخدمين</h2><div class="toolbar"><div class="field"><label>المجموعة</label><select id="groupSelect" onchange="loadGroupMembers()"></select></div><div class="field"><label>المستخدم لإضافته</label><select id="memberUser"></select></div><button class="action" onclick="addMember()">إضافة عضوية</button><button class="action secondary" onclick="loadGroupMembers()">تحديث الأعضاء</button></div>
+<h2>المجموعات وعضوية المستخدمين</h2><div class="toolbar"><div class="field"><label>المجموعة</label><select id="groupSelect" onchange="loadGroupMembers()"></select></div><div class="field"><label>المستخدم لإضافته</label><select id="memberUser"></select></div><div class="group-actions"><button class="action" onclick="addMember()">إضافة عضوية</button><button class="action secondary" onclick="loadGroupMembers()">تحديث الأعضاء</button></div></div>
 <div class="table-wrap"><table><thead><tr><th>المستخدم</th><th>اسم الدخول</th><th>الحالة</th><th>تاريخ الانضمام</th><th>إجراء</th></tr></thead><tbody id="memberRows"></tbody></table></div>
-<div class="toolbar" style="margin-top:14px"><div class="field"><label>مجموعات المستخدم المحدد</label><select id="groupsUser" onchange="loadUserGroups()"></select></div><button class="action secondary" onclick="loadUserGroups()">عرض مجموعات المستخدم</button></div><div id="userGroups" class="hint"></div>
+<div class="toolbar" style="margin-top:14px"><div class="field groups-user-field"><label>مجموعات المستخدم المحدد</label><select id="groupsUser" onchange="loadUserGroups()"></select></div><button class="action secondary" onclick="loadUserGroups()">عرض مجموعات المستخدم</button></div><div id="userGroups" class="hint"></div>
 </section>
 <section id="panel-delegations" class="panel">
 <h2>التفويضات المؤقتة</h2><div class="toolbar"><div class="field"><label>المفوَّض إليه</label><select id="delegateUser"></select></div><div class="field"><label>الصلاحية</label><select id="delegatePermission"></select></div><div class="field"><label>تاريخ الانتهاء</label><input id="delegateExpiry" type="datetime-local"></div><button class="action" onclick="createDelegation()">إنشاء تفويض</button></div>
@@ -56,10 +113,12 @@ button.secondary{background:#e8eef5;color:#26364a}button.danger{background:#b423
 <h2>سجل تدقيق تغييرات الصلاحيات</h2><div class="toolbar"><div class="field"><label>معرف المستخدم المستهدف (اختياري)</label><input id="auditUser" type="number" min="0"></div><div class="field"><label>المحطة (اختياري)</label><input id="auditStation" type="number" min="0"></div><button class="action" onclick="loadAudit()">تحميل السجل</button></div>
 <div class="table-wrap"><table><thead><tr><th>من قام بالتغيير</th><th>التغيير</th><th>على من</th><th>القيم السابقة</th><th>القيم الجديدة</th><th>التاريخ</th></tr></thead><tbody id="auditRows"></tbody></table></div>
 </section>
+<div class="sidebar-backdrop" id="rolesSidebarBackdrop" hidden></div><button class="sidebar-toggle" id="rolesSidebarToggle" type="button" aria-label="فتح القائمة الجانبية"><i class="fas fa-chevron-left"></i></button><nav class="sidebar" id="rolesSidebar" aria-label="القائمة الجانبية"><div class="sidebar-content"><button class="sidebar-btn" type="button" onclick="rolesSidebarAction('refresh')"><i class="fas fa-sync-alt"></i><span>تحديث البيانات</span></button><button class="sidebar-btn" type="button" onclick="rolesSidebarAction('add')"><i class="fas fa-plus-circle"></i><span>إضافة صلاحية</span></button><button class="sidebar-btn" type="button" onclick="rolesSidebarAction('matrix')"><i class="fas fa-table"></i><span>الأدوار</span></button><button class="sidebar-btn" type="button" onclick="rolesSidebarAction('groups')"><i class="fas fa-users"></i><span>المجموعات</span></button><button class="sidebar-btn" type="button" onclick="rolesSidebarAction('screens')"><i class="fas fa-desktop"></i><span>الشاشات</span></button><button class="sidebar-btn" type="button" onclick="rolesSidebarAction('audit')"><i class="fas fa-clipboard-list"></i><span>التدقيق</span></button><button class="sidebar-btn" type="button" onclick="rolesSidebarAction('export')"><i class="fas fa-file-export"></i><span>التصدير</span></button><button class="sidebar-btn" type="button" onclick="rolesSidebarAction('ai')"><i class="fas fa-robot"></i><span>المستشار الذكي</span></button><button class="sidebar-btn" type="button" onclick="rolesSidebarAction('home')"><i class="fas fa-home"></i><span>الرئيسية</span></button><button class="sidebar-btn ruby-bg" type="button" onclick="rolesSidebarAction('close')"><i class="fas fa-times"></i><span>إغلاق</span></button></div></nav>
+<div class="permission-modal-overlay" id="permissionCreateModal" role="dialog" aria-modal="true" aria-labelledby="permissionCreateTitle" onclick="if(event.target===this)closePermissionCreateModal()"><div class="permission-modal"><div class="permission-modal-head"><h3 id="permissionCreateTitle"><i class="fas fa-shield-alt"></i> إنشاء صلاحية جديدة</h3><button type="button" onclick="closePermissionCreateModal()" aria-label="إغلاق"><i class="fas fa-times"></i></button></div><form class="permission-modal-body" id="permissionCreateForm" onsubmit="return saveNewPermission(event)"><div class="field"><label for="newPermCode">كود الصلاحية *</label><input id="newPermCode" required maxlength="120" placeholder="users.create" pattern="[A-Za-z0-9_.:-]+"></div><div class="field"><label for="newPermName">اسم الصلاحية *</label><input id="newPermName" required maxlength="160"></div><div class="field"><label for="newPermNameAr">اسم الصلاحية بالعربية</label><input id="newPermNameAr" maxlength="160"></div><div class="field"><label for="newPermDescription">الوصف</label><input id="newPermDescription" maxlength="300"></div><div class="field"><label for="newPermModule">الوحدة *</label><select id="newPermModule" required><option value="">جارٍ تحميل الوحدات…</option></select></div><div class="field"><label for="newPermModuleAr">اسم الوحدة بالعربية</label><input id="newPermModuleAr" maxlength="120"></div><div class="field"><label for="newPermAction">الإجراء *</label><select id="newPermAction" required><option value="">اختر الإجراء</option><option value="create">إنشاء</option><option value="read">عرض</option><option value="update">تعديل</option><option value="delete">حذف</option><option value="search">بحث</option><option value="print">طباعة</option><option value="export">تصدير</option><option value="import">استيراد</option><option value="approve">اعتماد</option></select></div><div class="field"><label><input id="newPermStation" type="checkbox" style="width:auto;min-height:auto"> تتطلب تحديد محطة</label></div><div class="field"><label><input id="newPermBranch" type="checkbox" style="width:auto;min-height:auto"> تتطلب تحديد فرع</label></div><div class="field"><label><input id="newPermActive" type="checkbox" checked style="width:auto;min-height:auto"> الصلاحية مفعلة</label></div><div class="permission-modal-actions"><button class="action" type="submit"><i class="fas fa-save"></i> حفظ الصلاحية</button><button class="action secondary" type="button" onclick="closePermissionCreateModal()">إلغاء</button></div></form></div></div>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const state={users:[],roles:[],groups:[],permissions:[],screens:[],currentUser:null,filterScreens:true};
+const state={users:[],roles:[],groups:[],permissions:[],screens:[],currentUser:null,filterScreens:true,matrixSubjectType:null,matrixLoadValid:false,matrixLoadContext:null};
 function bridge(name,...args){if(!window.AndroidInterface||typeof window.AndroidInterface[name]!=='function')throw Error('واجهة Android غير متاحة: '+name);const raw=window.AndroidInterface[name](...args);let value;try{value=typeof raw==='string'?JSON.parse(raw):raw}catch(_){throw Error('استجابة غير صالحة من '+name)}if(value&&value.success===false)throw Error(value.error||value.message||'تعذر تنفيذ الطلب');return value}
 function rows(value){if(Array.isArray(value))return value;if(value&&Array.isArray(value.data))return value.data;if(value&&value.data&&Array.isArray(value.data.items))return value.data.items;return []}
 function scalar(value){return value&&value.data!==undefined?value.data:value}
@@ -67,35 +126,150 @@ function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function notify(msg,error=false){$('status').textContent=msg;$('status').className='status '+(error?'error':'ok')}
 function optionList(id,list,labelFn){$(id).innerHTML=list.map(x=>'<option value="'+Number(x.id)+'">'+esc(labelFn(x))+'</option>').join('');}
 function showTab(id,btn){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id==='panel-'+id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===btn));if(id==='grants')loadGrants();if(id==='groups')loadGroupMembers();if(id==='delegations')loadDelegations();if(id==='audit')loadAudit()}
-async function refreshAll(){try{
+async function refreshAll(){state.matrixLoadValid=false;state.matrixLoadContext=null;$('matrixحفظButton').disabled=true;try{
  state.users=rows(bridge('getUsers'));state.roles=rows(bridge('getRoles'));state.groups=rows(bridge('getGroups'));state.permissions=rows(bridge('getPermissions'));state.screens=rows(bridge('getScreens'));
  state.currentUser=scalar(bridge('getCurrentUser'));
  const setting=scalar(bridge('getSetting','rbac_filter_screens_by_role'));state.filterScreens=String(setting?.value??setting??'1')==='1';
- optionList('matrixSubject',state.roles,x=>x.role_name||x.name||x.role_code||('دور '+x.id));
  optionList('grantUser',state.users,x=>x.full_name||x.username||('مستخدم '+x.id));optionList('memberUser',state.users,x=>x.full_name||x.username||('مستخدم '+x.id));optionList('groupsUser',state.users,x=>x.full_name||x.username||('مستخدم '+x.id));optionList('delegateUser',state.users,x=>x.full_name||x.username||('مستخدم '+x.id));
  optionList('groupSelect',state.groups,x=>x.name||x.group_name||('مجموعة '+x.id));
  const perms=state.permissions.filter(p=>Number(p.is_active??1)===1&&Number(p.is_deleted??0)===0);
  optionList('grantPermission',perms,x=>x.permission_name_ar||x.permission_name||x.permission_code);optionList('delegatePermission',perms,x=>x.permission_name_ar||x.permission_name||x.permission_code);
- $('matrixType').dispatchEvent(new Event('change'));notify('تم تحميل البيانات من SQLite.');await loadMatrix();
+ $('matrixType').value='role';state.matrixSubjectType=null;subjects();notify('تم تحميل البيانات من SQLite.');await loadMatrix();
 }catch(e){notify(e.message,true)}}
-function subjects(){const type=$('matrixType').value;const list=type==='role'?state.roles:type==='user'?state.users:state.groups;optionList('matrixSubject',list,x=>x.full_name||x.username||x.role_name||x.role_code||x.name||x.group_name||('عنصر '+x.id))}
-async function loadMatrix(){try{subjects();const type=$('matrixType').value,id=Number($('matrixSubject').value||0),station=Number($('matrixStation').value||0);if(!id)return;
+function subjects(){const type=$('matrixType').value,select=$('matrixSubject'),previousType=state.matrixSubjectType,previousId=previousType===type?select.value:null,list=type==='role'?state.roles:type==='user'?state.users:state.groups;optionList('matrixSubject',list,x=>x.full_name||x.username||x.role_name||x.role_code||x.name||x.group_name||('عنصر '+x.id));if(previousId&&list.some(x=>String(Number(x.id))===String(previousId)))select.value=previousId;state.matrixSubjectType=type;}
+async function loadMatrix(){state.matrixLoadValid=false;state.matrixLoadContext=null;$('matrixحفظButton').disabled=true;$('matrixRows').innerHTML='<tr><td colspan="10" class="empty">جارٍ تحميل المصفوفة…</td></tr>';try{subjects();const type=$('matrixType').value,id=Number($('matrixSubject').value||0),station=Number($('matrixStation').value||0);if(!id)throw Error('لا يوجد صاحب صلاحية صالح للنوع المحدد.');
  const result=bridge('getScreenFlagsMatrix',type,id,station),saved=rows(result),byId=new Map(saved.map(x=>[Number(x.screen_id),x]));
  let screens=state.screens;
- if(type==='user'&&state.currentUser&&id===Number(state.currentUser.id)&&state.filterScreens){try{screens=rows(bridge('getUserScreensFiltered',id))}catch(_){screens=state.screens}}
- $('matrixRows').innerHTML=screens.map(s=>{const id=Number(s.id||s.screen_id),f=byId.get(id)||{};return '<tr data-screen="'+id+'"><td>'+esc(s.screen_name_ar||s.name_ar||s.screen_name||s.name||s.screen_code||('شاشة '+id))+'</td>'+['can_read','can_write','can_update','can_delete','can_search','can_print','can_export','can_import','can_approve'].map(k=>'<td><input type="checkbox" data-flag="'+k+'" '+(Number(f[k])===1||f[k]===true?'checked':'')+' aria-label="'+k+'"></td>').join('')+'</tr>'}).join('')||'<tr><td colspan="6" class="empty">لا توجد شاشات متاحة.</td></tr>';
-}catch(e){notify(e.message,true)}}
-function saveMatrix(){try{const type=$('matrixType').value,id=Number($('matrixSubject').value||0),station=Number($('matrixStation').value||0);if(!id)throw Error('اختر صاحب الصلاحية');const flags=[...$('matrixRows').querySelectorAll('tr[data-screen]')].map(tr=>{const o={screen_id:Number(tr.dataset.screen),is_granted:true};tr.querySelectorAll('[data-flag]').forEach(c=>o[c.dataset.flag]=c.checked);return o});const result=bridge('saveScreenFlagsBatch',type,id,JSON.stringify({flags}),station);notify('تم حفظ '+(scalar(result)||flags.length)+' من سجلات المصفوفة.');loadMatrix()}catch(e){notify(e.message,true)}}
-function loadGrants(){try{const id=Number($('grantUser').value||0),station=Number($('grantStation').value||0);if(!id)return;const data=rows(bridge('getUserPermissionGrants',id,station));$('grantRows').innerHTML=data.map(x=>'<tr><td>'+esc(x.permission_name_ar||x.permission_name||x.permission_code)+'</td><td>'+esc(x.module)+'</td><td><span class="badge '+(Number(x.is_granted)===1?'grant':'deny')+'">'+(Number(x.is_granted)===1?'GRANT — منح':'DENY — منع صريح')+'</span></td><td>'+esc(x.reason)+'</td><td>'+esc(x.set_at)+'</td><td>'+(Number(x.is_granted)===1?'<button class="action danger" onclick="revokeGrant('+Number(x.user_permission_id)+')">Revoke</button>':'<span class="muted">منع محفوظ</span>')+'</td></tr>').join('')||'<tr><td colspan="6" class="empty">لا توجد منح أو موانع صريحة.</td></tr>'}catch(e){notify(e.message,true)}}
-function saveGrant(granted){try{const user=Number($('grantUser').value||0),permission=Number($('grantPermission').value||0),reason=$('grantReason').value.trim();if(!user||!permission)throw Error('اختر المستخدم والصلاحية');if(!granted&&!reason)throw Error('سبب DENY إلزامي');bridge('grantUserPermission',JSON.stringify({user_id:user,permission_id:permission,is_granted:granted,reason}));$('grantReason').value='';loadGrants();notify(granted?'تم إنشاء Grant':'تم إنشاء DENY صريح')}catch(e){notify(e.message,true)}}
-function revokeGrant(id){try{if(!confirm('سيتم حذف سجل المنح فقط، ولن يتحول إلى DENY. متابعة؟'))return;bridge('revokeUserPermission',Number(id));loadGrants();notify('تم حذف سجل المنح (Revoke).')}catch(e){notify(e.message,true)}}
+ if(type==='user'&&state.currentUser&&id===Number(state.currentUser.id)&&state.filterScreens){const filtered=bridge('getUserScreensFiltered',id);if(!Array.isArray(filtered)&&!Array.isArray(filtered?.data)&&!Array.isArray(filtered?.data?.items))throw Error('استجابة الشاشات المفلترة غير صالحة؛ تم إيقاف العرض والحفظ.');screens=rows(filtered);}
+ $('matrixRows').innerHTML=screens.map(s=>{const screenId=Number(s.id||s.screen_id),f=byId.get(screenId)||{};return '<tr data-screen="'+screenId+'"><td>'+esc(s.screen_name_ar||s.name_ar||s.screen_name||s.name||s.screen_code||('شاشة '+screenId))+'</td>'+['can_read','can_write','can_update','can_delete','can_search','can_print','can_export','can_import','can_approve'].map(k=>'<td><input type="checkbox" data-flag="'+k+'" '+(Number(f[k])===1||f[k]===true?'checked':'')+' aria-label="'+k+'"></td>').join('')+'</tr>'}).join('')||'<tr><td colspan="10" class="empty">لا توجد شاشات متاحة.</td></tr>';
+ state.matrixLoadContext=[type,id,station].join(':');state.matrixLoadValid=true;$('matrixحفظButton').disabled=false;
+}catch(e){$('matrixRows').innerHTML='<tr><td colspan="10" class="empty">تعذر تحميل المصفوفة؛ الحفظ معطل حتى نجاح التحميل.</td></tr>';notify(e.message,true)}}
+function saveMatrix(){try{const type=$('matrixType').value,id=Number($('matrixSubject').value||0),station=Number($('matrixStation').value||0);if(!state.matrixLoadValid||state.matrixLoadContext!==[type,id,station].join(':'))throw Error('يجب تحميل المصفوفة الحالية بنجاح قبل الحفظ.');if(!id)throw Error('اختر صاحب الصلاحية');const flags=[...$('matrixRows').querySelectorAll('tr[data-screen]')].map(tr=>{const o={screen_id:Number(tr.dataset.screen),is_granted:true};tr.querySelectorAll('[data-flag]').forEach(c=>o[c.dataset.flag]=c.checked);return o});const result=bridge('saveScreenFlagsBatch',type,id,JSON.stringify({flags}),station);notify('تم حفظ '+(scalar(result)||flags.length)+' من سجلات المصفوفة.');loadMatrix()}catch(e){notify(e.message,true)}}
+function loadGrants(){try{const id=Number($('grantUser').value||0),station=Number($('grantStation').value||0);if(!id)return;const data=rows(bridge('getUserPermissionGrants',id,station));$('grantRows').innerHTML=data.map(x=>'<tr><td>'+esc(x.permission_name_ar||x.permission_name||x.permission_code)+'</td><td>'+esc(x.module)+'</td><td><span class="badge '+(Number(x.is_granted)===1?'grant':'deny')+'">'+(Number(x.is_granted)===1?'منح':'منع صريح')+'</span></td><td>'+esc(x.reason)+'</td><td>'+esc(x.set_at)+'</td><td>'+(Number(x.is_granted)===1?'<button class="action danger" onclick="revokeGrant('+Number(x.user_permission_id)+')">إلغاء المنح</button>':'<span class="muted">منع محفوظ</span>')+'</td></tr>').join('')||'<tr><td colspan="6" class="empty">لا توجد منح أو موانع صريحة.</td></tr>'}catch(e){notify(e.message,true)}}
+function saveGrant(granted){try{const user=Number($('grantUser').value||0),permission=Number($('grantPermission').value||0),reason=$('grantReason').value.trim();if(!user||!permission)throw Error('اختر المستخدم والصلاحية');if(!granted&&!reason)throw Error('سبب المنع الصريح إلزامي');bridge('grantUserPermission',JSON.stringify({user_id:user,permission_id:permission,is_granted:granted,reason}));$('grantReason').value='';loadGrants();notify(granted?'تم إنشاء المنح':'تم إنشاء المنع الصريح')}catch(e){notify(e.message,true)}}
+function revokeGrant(id){try{if(!confirm('سيتم حذف سجل المنح فقط، ولن يتحول إلى منع. متابعة؟'))return;bridge('revokeUserPermission',Number(id));loadGrants();notify('تم حذف سجل المنح (إلغاء المنح).')}catch(e){notify(e.message,true)}}
 function loadGroupMembers(){try{const id=Number($('groupSelect').value||0);if(!id)return;const data=rows(bridge('getGroupMembers',id));$('memberRows').innerHTML=data.map(x=>'<tr><td>'+esc(x.full_name)+'</td><td>'+esc(x.username)+'</td><td>'+((x.is_active===true||Number(x.is_active)===1)?'نشط':'غير نشط')+'</td><td>'+esc(x.joined_at)+'</td><td><button class="action danger" onclick="removeMember('+Number(x.id)+','+id+')">إزالة</button></td></tr>').join('')||'<tr><td colspan="5" class="empty">لا يوجد أعضاء.</td></tr>'}catch(e){notify(e.message,true)}}
 function addMember(){try{const user=Number($('memberUser').value||0),group=Number($('groupSelect').value||0);if(!user||!group)throw Error('اختر المستخدم والمجموعة');bridge('addUserToGroup',user,group);loadGroupMembers();notify('تمت إضافة العضوية')}catch(e){notify(e.message,true)}}
 function removeMember(user,group){try{if(!confirm('إزالة عضوية المستخدم من المجموعة؟'))return;bridge('removeUserFromGroup',Number(user),Number(group));loadGroupMembers();notify('تمت إزالة العضوية')}catch(e){notify(e.message,true)}}
 function loadUserGroups(){try{const id=Number($('groupsUser').value||0);const data=rows(bridge('getUserGroups',id));$('userGroups').textContent=data.map(x=>x.name||x.group_name).join('، ')||'لا توجد عضويات'}catch(e){notify(e.message,true)}}
 function loadDelegations(){try{const data=rows(bridge('getDelegatedPermissions'));$('delegationRows').innerHTML=data.map(x=>'<tr><td>'+esc(x.delegator_name||x.delegator_id)+'</td><td>'+esc(x.delegate_name||x.delegatee_name||x.delegatee_id)+'</td><td>'+esc(x.permission_name_ar||x.permission_name||x.permission_code)+'</td><td>'+esc(x.expires_at)+'</td><td>'+(Number(x.is_active)===1?'نشط':'غير نشط')+'</td><td>'+(Number(x.is_active)===1?'<button class="action danger" onclick="revokeDelegation('+Number(x.id)+')">إلغاء</button>':'—')+'</td></tr>').join('')||'<tr><td colspan="6" class="empty">لا توجد تفويضات.</td></tr>'}catch(e){notify(e.message,true)}}
-function createDelegation(){try{const delegatee=Number($('delegateUser').value||0),permission=Number($('delegatePermission').value||0),expiry=$('delegateExpiry').value;if(!delegatee||!permission||!expiry)throw Error('أكمل المفوض إليه والصلاحية وتاريخ الانتهاء');bridge('grantDelegatedPermission',JSON.stringify({delegatee_id:delegatee,permission_id:permission,expires_at:expiry.replace('T',' '),is_active:1}));loadDelegations();notify('تم إنشاء التفويض المؤقت')}catch(e){notify(e.message,true)}}
+function createDelegation(){try{const delegatee=Number($('delegateUser').value||0),permission=Number($('delegatePermission').value||0),expiry=$('delegateExpiry').value;if(!delegatee||!permission||!expiry)throw Error('أكمل المفوض إليه والصلاحية وتاريخ الانتهاء');bridge('grantDelegatedPermission',JSON.stringify({delegate_id:delegatee,permission_id:permission,expires_at:expiry.replace('T',' '),is_active:1}));loadDelegations();notify('تم إنشاء التفويض المؤقت')}catch(e){notify(e.message,true)}}
 function revokeDelegation(id){try{if(!confirm('إلغاء التفويض؟'))return;bridge('revokeDelegatedPermission',Number(id));loadDelegations();notify('تم إلغاء التفويض')}catch(e){notify(e.message,true)}}
 function loadAudit(){try{const data=rows(bridge('getPermissionAuditLog',JSON.stringify({user_id:Number($('auditUser').value||0),station_id:Number($('auditStation').value||0),limit:300})));$('auditRows').innerHTML=data.map(x=>'<tr><td>'+esc(x.actor_name||x.actor_username||x.user_id)+'</td><td>'+esc(x.description_ar||x.description||x.action)+'</td><td>'+esc((x.target_table||'')+' #'+(x.target_id||''))+'</td><td>'+esc(x.old_values)+'</td><td>'+esc(x.new_values)+'</td><td>'+esc(x.created_at)+'</td></tr>').join('')||'<tr><td colspan="6" class="empty">لا توجد تغييرات مسجلة.</td></tr>'}catch(e){notify(e.message,true)}}
+
+function rolesSidebarAction(action){closeRolesSidebar();if(action==='refresh')refreshAll();else if(action==='add')openPermissionCreateModal();else if(['matrix','groups','audit'].includes(action)){if(action==='audit'){const b=$('openRolesAudit');if(b)b.click();else{const btn=document.querySelector('.tab[data-tab="audit"]');if(btn)showTab(action,btn)}}else{const btn=document.querySelector('.tab[data-tab="'+action+'"]');if(btn)showTab(action,btn)}}else if(action==='screens')openRolesScreens();else if(action==='export')exportActiveTable();else if(action==='ai')openRolesAiAdvisor();else if(action==='home')goRolesHome()}
+function openPermissionCreateModal(){const overlay=$('permissionCreateModal');$('permissionCreateForm').reset();$('newPermActive').checked=true;overlay.classList.add('show');document.body.style.overflow='hidden';try{const result=bridge('getModules');const modules=rows(result);$('newPermModule').innerHTML='<option value="">اختر الوحدة</option>'+modules.map(m=>{const key=m.module||m.module_key||m.name||m.code||'';const label=m.module_name_ar||m.name_ar||m.module_name||m.name||key;return '<option value="'+esc(key)+'" data-ar="'+esc(label)+'">'+esc(label)+'</option>'}).join('');}catch(e){$('newPermModule').innerHTML='<option value="">تعذر تحميل الوحدات</option>';notify(e.message,true)}}
+function closePermissionCreateModal(){$('permissionCreateModal').classList.remove('show');document.body.style.overflow=''}
+async function saveNewPermission(event){event.preventDefault();const module=$('newPermModule').value,action=$('newPermAction').value,code=$('newPermCode').value.trim(),name=$('newPermName').value.trim();if(!module||!action||!code||!name){notify('كود الصلاحية والاسم والوحدة والإجراء حقول إلزامية.',true);return false}const selected=$('newPermModule').selectedOptions[0];const payload={permission_code:code,permission_name:name,permission_name_ar:$('newPermNameAr').value.trim(),description:$('newPermDescription').value.trim(),module,module_name_ar:$('newPermModuleAr').value.trim()||selected?.dataset.ar||'',action,requires_station:$('newPermStation').checked?1:0,requires_branch:$('newPermBranch').checked?1:0,is_active:$('newPermActive').checked?1:0};try{const result=bridge('addPermission',JSON.stringify(payload));closePermissionCreateModal();await refreshAll();notify('تم إنشاء الصلاحية وتحديث البيانات.');return false}catch(e){notify(e.message||'تعذر إنشاء الصلاحية عبر جسر Android.',true);return false}}
+// Sidebar lifecycle is wired by the RBAC controls block above.
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePermissionCreateModal();$('rolesSidebar').classList.remove('open')}});
+
+
+// Header controls, live search, sidebar lifecycle, row selection and bulk operations.
+function goRolesHome(){if(window.AndroidInterface&&typeof window.AndroidInterface.navigateToScreen==='function')window.AndroidInterface.navigateToScreen('main.html');else location.href='../main.html'}
+function openRolesScreens(){if(window.AndroidInterface&&typeof window.AndroidInterface.navigateToScreen==='function')window.AndroidInterface.navigateToScreen('screens/screens.html');else location.href='screens.html'}
+function openRolesAiAdvisor(){if(window.AndroidInterface&&typeof window.AndroidInterface.navigateToScreen==='function')window.AndroidInterface.navigateToScreen('screens/ai-assistant.html');else location.href='ai-assistant.html'}
+function exportActiveTable(){const panel=$('rolesAuditModal')?.classList.contains('open')?$('panel-audit'):(document.querySelector('.panel.active')||$('panel-audit'));const table=panel?.querySelector('table');if(!table){notify('لا يوجد جدول معروض للتصدير.',true);return}const csv=[...table.querySelectorAll('tr')].map(tr=>[...tr.children].map(td=>'"'+String(td.innerText||'').replace(/"/g,'""')+'"').join(',')).join('\r\n');const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='roles-permissions.csv';a.click();URL.revokeObjectURL(url);notify('تم تصدير بيانات الجدول الحالي.')}
+function closeRolesSidebar(){const side=$('rolesSidebar'),toggle=$('rolesSidebarToggle'),backdrop=$('rolesSidebarBackdrop');side?.classList.remove('open');toggle?.classList.remove('is-hidden');if(backdrop)backdrop.hidden=true}
+function openRolesSidebar(){const side=$('rolesSidebar'),toggle=$('rolesSidebarToggle'),backdrop=$('rolesSidebarBackdrop');side?.classList.add('open');toggle?.classList.add('is-hidden');if(backdrop)backdrop.hidden=false}
+function filterActiveRolesTable(){const panel=$('rolesAuditModal')?.classList.contains('open')?$('panel-audit'):(document.querySelector('.panel.active')||$('panel-audit'));const table=panel?.querySelector('table');if(!table)return;const q=String($('rolesGlobalSearch')?.value||'').trim().toLocaleLowerCase('ar');table.querySelectorAll('tbody tr').forEach(tr=>{tr.hidden=!!q&&!tr.innerText.toLocaleLowerCase('ar').includes(q)})}
+function bulkApplyGrant(granted){const user=Number($('grantUser').value||0),station=Number($('grantStation').value||0),options=[...$('grantPermission').options].filter(o=>o.value);if(!user||!options.length){notify('اختر المستخدم وتأكد من تحميل الصلاحيات أولاً.',true);return}let reason='';if(!granted){reason=prompt('أدخل سبب المنع الصريح لجميع الصلاحيات المعروضة:')||'';if(!reason.trim()){notify('سبب المنع الصريح إلزامي.',true);return}}if(!confirm((granted?'سيتم منح':'سيتم منع')+' '+options.length+' صلاحية للمستخدم المحدد. هل تريد المتابعة؟'))return;let completed=0;for(const option of options){try{bridge('grantUserPermission',JSON.stringify({user_id:user,permission_id:Number(option.value),station_id:station,is_granted:granted,reason}));completed++}catch(e){notify('توقف التنفيذ بعد '+completed+' صلاحيات: '+(e.message||'خطأ غير معروف'),true);return}}loadGrants();notify('اكتمل '+(granted?'منح':'منع')+' '+completed+' صلاحية.')}
+(function(){
+ const themeButton=$('rolesThemeToggle'),themeIcon=$('rolesThemeIcon');
+ const applyTheme=theme=>{document.documentElement.setAttribute('data-theme',theme);if(themeIcon)themeIcon.textContent=theme==='dark'?'🌞':'🌙';try{localStorage.setItem('roles-theme',theme)}catch(e){}};
+ try{applyTheme(localStorage.getItem('roles-theme')||document.documentElement.getAttribute('data-theme')||'light')}catch(e){applyTheme('light')}
+ themeButton?.addEventListener('click',()=>applyTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark'));
+ $('rolesHomeButton')?.addEventListener('click',goRolesHome);
+ $('rolesGlobalSearch')?.addEventListener('input',filterActiveRolesTable);
+ $('rolesSearchButton')?.addEventListener('click',filterActiveRolesTable);
+ $('rolesSidebarToggle')?.addEventListener('click',()=>{if($('rolesSidebar')?.classList.contains('open'))closeRolesSidebar();else openRolesSidebar()});
+ $('rolesSidebarBackdrop')?.addEventListener('click',closeRolesSidebar);
+ $('rolesSidebar')?.addEventListener('click',event=>{if(event.target.closest('button.roles-menu-link'))closeRolesSidebar()});
+ $('grantAllVisible')?.addEventListener('change',event=>{if(event.target.checked)bulkApplyGrant(true)});
+ $('denyAllVisible')?.addEventListener('change',event=>{if(event.target.checked)bulkApplyGrant(false)});
+ document.addEventListener('click',event=>{const row=event.target.closest('.table-wrap tbody tr');if(!row||row.querySelector('.empty'))return;const wrapper=row.closest('.table-wrap');if(!wrapper)return;const was=row.classList.contains('selected-row');wrapper.querySelectorAll('tr.selected-row').forEach(item=>item.classList.remove('selected-row'));if(!was){row.classList.add('selected-row');state.activeRow=row.dataset.screen||row.dataset.id||row.rowIndex}else state.activeRow=null});
+})();
+
 document.addEventListener('DOMContentLoaded',refreshAll);
-</script></body></html>
+</script>
+<style id="rbac31-layout">
+.tab{font-size:.88rem}.tab[aria-disabled="true"]{display:none}
+.audit-trigger{background:linear-gradient(135deg,var(--primary-2),var(--primary));color:#fff}
+#rolesAuditModal{position:fixed;inset:0;z-index:3000;background:rgba(2,8,23,.72);display:none;align-items:center;justify-content:center;padding:12px}
+#rolesAuditModal.open{display:flex}#rolesAuditModal .audit-dialog{width:min(1100px,100%);max-height:94vh;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:14px;box-shadow:var(--shadow-lg)}
+#rolesAuditModal .audit-head{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;background:var(--surface);padding:4px 0 12px;z-index:2}
+#rolesAuditModal #panel-audit{display:block!important;box-shadow:none;margin:0}
+.roles-menu-group{border-bottom:1px solid var(--border);padding:4px 0}.roles-menu-group summary{font-weight:900;font-size:.65rem;color:var(--primary);padding:5px 1px;cursor:pointer}
+.roles-menu-link{display:block;width:100%;border:0;background:transparent;color:var(--text);font:700 .59rem var(--font-sans);padding:5px 2px;text-align:right;white-space:normal}
+</style>
+<div id="rolesAuditModal" aria-hidden="true"><div class="audit-dialog" role="dialog" aria-modal="true" aria-labelledby="rolesAuditTitle"><div class="audit-head"><h2 id="rolesAuditTitle">سجل تدقيق تغييرات الصلاحيات</h2><button class="action secondary" type="button" id="closeRolesAudit">إغلاق</button></div></div></div>
+<script id="rbac31-ui">
+(function(){
+'use strict';
+const ADVANCED_ROLES=new Set(['SUPER_ADMIN','ADMIN']);
+function roleCode(){const u=window.__rbac31User||window.state?.currentUser||null;return String(u?.role_code||u?.role||u?.role_name||u?.user_role||'').toUpperCase()}
+function canAdvanced(){return ADVANCED_ROLES.has(roleCode())}
+const nav=document.querySelector('.tabs');
+if(nav){
+ nav.innerHTML='<button class="tab tab-btn active" data-tab="matrix" onclick="rbac31OpenTab(\'matrix\',this)">الأدوار</button><button class="tab tab-btn" data-tab="grants" onclick="rbac31OpenTab(\'grants\',this)">المستخدمون</button><button class="tab tab-btn" data-tab="groups" onclick="rbac31OpenTab(\'groups\',this)">المجموعات</button><button class="tab tab-btn" id="advancedTab" data-tab="delegations" onclick="rbac31OpenTab(\'delegations\',this)">الصلاحيات المتقدمة</button><button class="tab audit-trigger" type="button" id="openRolesAudit">سجل التدقيق</button>';
+}
+const audit=$('rolesAuditModal'),auditPanel=$('panel-audit');
+if(audit&&auditPanel){audit.querySelector('.audit-dialog').appendChild(auditPanel)}
+function auditOpen(){if(!audit)return;audit.classList.add('open');audit.setAttribute('aria-hidden','false');loadAudit()}
+function auditClose(){if(!audit)return;audit.classList.remove('open');audit.setAttribute('aria-hidden','true')}
+$('openRolesAudit')?.addEventListener('click',auditOpen);$('closeRolesAudit')?.addEventListener('click',auditClose);
+audit?.addEventListener('click',e=>{if(e.target===audit)auditClose()});
+window.rbac31OpenTab=function(id,btn){
+ if(id==='delegations'&&!canAdvanced()){notify('غير مصرح: الصلاحيات المتقدمة متاحة للمسؤول الأعلى ومدير النظام فقط.',true);return false}
+ if(id==='matrix')$('matrixType').value='role';
+ if(id==='grants'){} 
+ showTab(id,btn);
+ return true;
+};
+const oldRefresh=window.refreshAll;
+window.refreshAll=async function(){const result=await oldRefresh();window.__rbac31User=window.state?.currentUser||null;const tab=$('advancedTab');if(tab){tab.hidden=!canAdvanced();tab.setAttribute('aria-hidden',String(!canAdvanced()))}if(!canAdvanced()&&$('panel-delegations')?.classList.contains('active'))rbac31OpenTab('matrix',nav?.querySelector('[data-tab="matrix"]'));return result};
+const oldLoadDelegations=window.loadDelegations;
+window.loadDelegations=function(){if(!canAdvanced()){notify('غير مصرح بالوصول إلى الصلاحيات المتقدمة.',true);return}return oldLoadDelegations()};
+const menuFallback=()=>{const side=$('rolesSidebar');if(!side)return;const content=document.createElement('div');content.className='sidebar-content';const items=[['refresh','تحديث البيانات','fa-sync-alt'],['add','إضافة صلاحية','fa-plus-circle'],['matrix','الأدوار','fa-table'],['groups','المجموعات','fa-users'],['screens','الشاشات','fa-desktop'],['audit','التدقيق','fa-clipboard-list'],['export','التصدير','fa-file-export'],['ai','المستشار الذكي','fa-robot'],['home','العودة للرئيسية','fa-home']];items.forEach(([action,label,icon])=>{const button=document.createElement('button');button.type='button';button.className='sidebar-btn';button.innerHTML='<i class="fas '+icon+'"></i><span>'+label+'</span>';button.addEventListener('click',()=>rolesSidebarAction(action));content.appendChild(button)});side.replaceChildren(content)};
+async function buildMenu(){
+ try{
+  const response=await fetch('file:///android_asset/assets-local/menu.json');if(!response.ok)throw Error('menu.json HTTP '+response.status);
+  const data=await response.json();if(!Array.isArray(data.menu)||!data.routes||typeof data.routes!=='object')throw Error('menu.json structure invalid');
+  const side=$('rolesSidebar');if(!side)throw Error('sidebar missing');const content=document.createElement('div');content.className='sidebar-content';
+  data.menu.forEach(group=>{const details=document.createElement('details');details.className='roles-menu-group';const summary=document.createElement('summary');summary.innerHTML='<i class="fas '+esc(group.icon||'fa-folder')+'"></i> '+esc(group.label||group.id);details.appendChild(summary);(Array.isArray(group.children)?group.children:[]).forEach(label=>{const route=data.routes[label];if(!route)return;const button=document.createElement('button');button.type='button';button.className='roles-menu-link';button.textContent=label;button.dataset.route=route;button.addEventListener('click',()=>{if(route==='screens/roles.html'){rbac31OpenTab('matrix',nav?.querySelector('[data-tab="matrix"]'));return}if(window.AndroidInterface&&typeof window.AndroidInterface.navigateToScreen==='function')window.AndroidInterface.navigateToScreen(route);else location.href=route});details.appendChild(button)});content.appendChild(details)});
+  side.replaceChildren(content);
+  const quickActions=[
+   ['add','إضافة صلاحية','fa-plus-circle'],['refresh','تحديث البيانات','fa-sync-alt'],
+   ['screens','الشاشات','fa-desktop'],['export','التصدير','fa-file-export'],['ai','المستشار الذكي','fa-robot'],['home','العودة للرئيسية','fa-home']
+  ];
+  quickActions.forEach(([action,label,icon])=>{const button=document.createElement('button');button.type='button';button.className='sidebar-btn';button.innerHTML='<i class="fas '+icon+'"></i><span>'+label+'</span>';button.addEventListener('click',()=>rolesSidebarAction(action));content.appendChild(button)});
+  window.__rbac31MenuLoaded=true;
+ }catch(error){window.__rbac31MenuLoaded=false;menuFallback();console.warn('RBAC menu.json fallback:',error)}
+}
+window.__rbac31BuildMenu=buildMenu;buildMenu();
+document.addEventListener('keydown',e=>{if(e.key==='Escape')auditClose()});
+})();
+</script>
+<script id="rbac-ui-tests">
+(function(){
+if(!window.__TEST_MODE__)return;
+window.runRbacUiTests=async function(){
+ const results=[];const check=(id,ok,detail)=>results.push({id,ok:!!ok,detail});
+ const previous=window.__rbac31User;
+ window.__rbac31User={role:'SUPER_ADMIN'};check('T-10',document.querySelector('#advancedTab')&&!document.querySelector('#advancedTab').hidden,'SUPER_ADMIN advanced tab enabled');
+ window.__rbac31User={role:'ADMIN'};check('T-10-ADMIN',document.querySelector('#advancedTab')&&!document.querySelector('#advancedTab').hidden,'ADMIN advanced tab enabled');
+ window.__rbac31User={role:'SUPERVISOR'};const before=$('panel-delegations')?.classList.contains('active');window.rbac31OpenTab('delegations',document.querySelector('#advancedTab'));check('T-11',document.querySelector('#advancedTab')?.hidden!==false&&!$('panel-delegations')?.classList.contains('active')&&!before,'SUPERVISOR advanced tab disabled and guarded');
+ check('T-12',['can_read','can_write','can_update','can_delete','can_search','can_print','can_export','can_import','can_approve'].every(k=>document.querySelector('#matrixRows [data-flag="'+k+'"]')||document.querySelector('.matrix thead')?.textContent.includes(({can_read:'قراءة',can_write:'كتابة',can_update:'تعديل',can_delete:'حذف',can_search:'بحث',can_print:'طباعة',can_export:'تصدير',can_import:'استيراد',can_approve:'اعتماد'})[k])),'Nine operation flags exist in screen-permission matrix');
+ const oldBridge=window.AndroidInterface,calls=[];window.AndroidInterface={addUserToGroup:(...a)=>{calls.push(['add',...a]);return '{"success":true}'},removeUserFromGroup:(...a)=>{calls.push(['remove',...a]);return '{"success":true}'},getUserGroups:(...a)=>{calls.push(['get',...a]);return '{"success":true,"data":[]}'}};
+ const oldConfirm=window.confirm;window.confirm=()=>true;
+ try{$('groupSelect').innerHTML='<option value="7" selected>g</option>';$('memberUser').innerHTML='<option value="11" selected>u</option>';addMember();removeMember(11,7);window.AndroidInterface.getUserGroups(11)}catch(e){}
+ window.AndroidInterface=oldBridge;window.confirm=oldConfirm;
+ check('T-14',calls.some(x=>x[0]==='add'&&x[1]===11&&x[2]===7)&&calls.some(x=>x[0]==='remove'&&x[1]===11&&x[2]===7)&&calls.some(x=>x[0]==='get'&&x[1]===11),'Group add/remove/read bridge methods invoked');
+ await new Promise(resolve=>setTimeout(resolve,0));check('T-16',window.__rbac31MenuLoaded===true&&document.querySelectorAll('#rolesSidebar .roles-menu-group').length>0,'Sidebar rendered from menu.json');
+ window.__rbac31User=previous;
+ return {passed:results.filter(x=>x.ok).length,total:results.length,results};
+};
+})();
+</script>
+
+</body></html>

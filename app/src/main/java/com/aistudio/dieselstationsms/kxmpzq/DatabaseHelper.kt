@@ -100,7 +100,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
         private const val TAG = "DatabaseHelper"
         private const val DB_NAME = "diesel_station.db"
         const val DATABASE_NAME = DB_NAME
-        const val VERSION = 92
+        const val VERSION = 93
         private const val REVERSIBLE_LEGACY_RETURN_REFERENCE_TYPE = "legacy_return"
 
         private const val HASH_ITERATIONS = 10000
@@ -320,6 +320,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
     }
 
     override fun onCreate(db: SQLiteDatabase) {
+
         db.beginTransaction()
         try {
             createAllTables(db)
@@ -359,6 +360,10 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             ensureApprovalControlSchema(db)
             ensurePricingV42Schema(db)
             ensureOpenCompatibilitySchema(db)
+            // Re-assert the additive RBAC station columns after the complete fresh-install
+            // schema path has created all RBAC base tables. This is intentionally idempotent
+            // and also protects fresh databases from future compatibility-path reordering.
+            ensureRbacStationScopeSchema(db)
             // V65 -> V66: repair already-installed V65 databases that predate the Phase 1–4 tables.
             // These additive, idempotent ensures preserve existing operational rows and IDs.
             ensurePhase1WetStockSchema(db)
@@ -376,6 +381,9 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             ensureMaintenanceScheduleLifecycleSchema(db)
             ensurePayrollMaintenanceIntegritySchema(db)
             ensurePayrollAdjustmentsSchema(db)
+            // Final invariant check: all RBAC grant tables must carry station scope
+            // after every fresh-install schema owner has completed.
+            ensureRbacStationScopeSchema(db)
             db.setTransactionSuccessful()
             Log.d(TAG, "Database V$VERSION created successfully")
         } finally {
@@ -491,6 +499,9 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             ensurePricingV41Schema(db)
             ensurePricingV42Schema(db)
             ensureOpenCompatibilitySchema(db)
+            // V93 explicitly reasserts additive RBAC station scope for every upgraded
+            // installation, including databases that were already at V92.
+            ensureRbacStationScopeSchema(db)
             ensurePhase1WetStockSchema(db)
             ensurePhase2DryStockSchema(db)
             // V75 movement infrastructure must be installed for upgraded V74 databases.
@@ -510,6 +521,8 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             ensurePayrollMaintenanceIntegritySchema(db)
             ensurePayrollAdjustmentsSchema(db)
             ensureAuditLogsAppendOnly(db)
+            // Reassert RBAC station columns after all compatibility schema owners.
+            ensureRbacStationScopeSchema(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -852,6 +865,21 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
     }
 
     /**
+     * Adds station scope to the legacy RBAC grant tables without rewriting existing
+     * rows. NULL is deliberately retained for pre-existing grants and continues to
+     * mean a global grant/deny for backward compatibility.
+     */
+    private fun ensureRbacStationScopeSchema(db: SQLiteDatabase) {
+        check(db.inTransaction()) { "RBAC station scope schema requires an active migration transaction" }
+        ensureColumn(db, "user_permissions", "station_id", "INTEGER")
+        ensureColumn(db, "group_permissions", "station_id", "INTEGER")
+        ensureColumn(db, "delegated_permissions", "station_id", "INTEGER")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_user_permissions_user_permission_station ON user_permissions(user_id, permission_id, station_id, is_granted)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_group_permissions_group_permission_station ON group_permissions(group_id, permission_id, station_id, is_granted)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_delegated_permissions_delegate_permission_station ON delegated_permissions(delegate_id, permission_id, station_id, is_active, expires_at)")
+    }
+
+    /**
      * Applies the legacy/open-time compatibility work once during a schema
      * transaction. Failure propagates so SQLiteOpenHelper rolls the migration back.
      */
@@ -911,6 +939,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             ensureScreenPermissionsSchema(db)
             ensureRbacStationManagerSeeded(db)
             ensureRbacScreenFlagsSchema(db)
+            ensureRbacStationScopeSchema(db)
             repairSettlementAccountMappings(db)
         } catch (error: Exception) {
             Log.e(TAG, "Open compatibility schema migration failed", error)
@@ -2004,7 +2033,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
         for (sql in alterStatements) {
             try { db.execSQL(sql) } catch (e: Exception) { }
         }
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS deliveries (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2028,7 +2056,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 is_deleted INTEGER DEFAULT 0
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS fuel_sales (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2051,7 +2078,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 is_deleted INTEGER DEFAULT 0
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS stock_movements (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2070,7 +2096,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 is_deleted INTEGER DEFAULT 0
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2087,7 +2112,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_templates (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2099,7 +2123,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS shift_sales (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2109,7 +2132,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS shift_deliveries (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2119,7 +2141,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS shift_expenses (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2130,7 +2151,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS settings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2143,7 +2163,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS assets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2574,7 +2593,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sale_item_adjustments_item ON sale_item_adjustments(sale_item_id,status)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS fuel_sale_adjustments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4234,7 +4252,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 extra_data TEXT
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS companies (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4289,7 +4306,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (parent_company_id) REFERENCES companies(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS stations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4350,7 +4366,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (default_currency_id) REFERENCES currencies(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS terminals (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4369,7 +4384,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (station_id) REFERENCES stations(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS exchange_rates (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4414,7 +4428,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS groups_table (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4426,7 +4439,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS roles (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4456,7 +4468,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (parent_role_id) REFERENCES roles(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS permissions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4478,7 +4489,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 extra_data TEXT
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS role_permissions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4504,12 +4514,12 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 UNIQUE(role_id, permission_id, station_id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS user_permissions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 permission_id INTEGER NOT NULL,
+                station_id INTEGER,
                 is_granted INTEGER DEFAULT 1,
                 reason TEXT,
                 set_by INTEGER,
@@ -4519,7 +4529,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (set_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS delegated_permissions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4527,6 +4536,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 delegator_id INTEGER NOT NULL,
                 delegate_id INTEGER NOT NULL,
                 permission_id INTEGER NOT NULL,
+                station_id INTEGER,
                 screen_id INTEGER,
                 reason TEXT,
                 expires_at DATETIME,
@@ -4538,12 +4548,12 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (screen_id) REFERENCES screens(id) ON DELETE SET NULL
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS group_permissions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 group_id INTEGER NOT NULL,
                 permission_id INTEGER NOT NULL,
+                station_id INTEGER,
                 screen_id INTEGER,
                 is_granted INTEGER DEFAULT 1,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -4553,7 +4563,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 UNIQUE(group_id, permission_id, screen_id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4630,7 +4639,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS user_sessions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4658,7 +4666,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS password_reset_tokens (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4672,7 +4679,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS user_settings (
                 user_id INTEGER PRIMARY KEY,
@@ -4692,7 +4698,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS user_activity_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4753,7 +4758,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 extra_data TEXT
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS parties (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4814,7 +4818,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS party_contacts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4837,7 +4840,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (party_id) REFERENCES parties(id) ON DELETE CASCADE
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS party_addresses (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4917,7 +4919,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS drivers (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4988,7 +4989,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 CHECK(conversion_factor IS NULL OR conversion_factor > 0)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS fuel_types (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5022,7 +5022,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 extra_data TEXT
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS product_categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5057,7 +5056,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS products (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5124,7 +5122,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 CHECK(sale_price >= purchase_price)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS price_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5139,7 +5136,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS price_lists (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5168,7 +5164,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS price_list_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5245,7 +5240,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 CHECK(current_quantity <= capacity_liters)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS tank_level_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5279,7 +5273,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS tank_refills (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5349,7 +5342,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS fuel_quality_tests (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5372,7 +5364,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (tested_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS pumps (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5414,7 +5405,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS pump_nozzles (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5451,7 +5441,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS meter_readings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5502,7 +5491,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS calibration_records (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5545,7 +5533,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (station_id) REFERENCES stations(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS inventory_levels (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5562,7 +5549,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 UNIQUE(product_id, warehouse_id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS inventory_movements (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5608,7 +5594,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS stock_alerts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5640,7 +5625,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS initial_inventory (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5656,7 +5640,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS stocktakes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5673,7 +5656,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS stocktake_details (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5688,7 +5670,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (product_id) REFERENCES products(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS damaged_products (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5782,7 +5763,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sales_transactions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5881,7 +5861,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sale_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6245,7 +6224,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS receipts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6300,7 +6278,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS cash_boxes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6335,7 +6312,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS banks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6358,7 +6334,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 extra_data TEXT
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS bank_accounts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6441,7 +6416,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS journal_entries (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6483,7 +6457,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS journal_entry_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6511,7 +6484,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 CHECK((debit = 0 AND credit > 0) OR (debit > 0 AND credit = 0))
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS expense_categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6532,7 +6504,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (default_account_id) REFERENCES accounts(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS expenses (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6589,7 +6560,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS budgets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6610,7 +6580,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 UNIQUE(budget_name, budget_period)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS budget_details (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6623,7 +6592,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (category_id) REFERENCES expense_categories(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS balance_sheets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6709,7 +6677,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS attendance (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6750,7 +6717,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (approved_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS payroll (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6785,7 +6751,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS payroll_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6857,7 +6822,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (disposed_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS depreciation (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6874,7 +6838,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (journal_entry_id) REFERENCES journal_entries(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS maintenance_requests (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6931,7 +6894,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS maintenance_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6947,7 +6909,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (performed_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS maintenance_schedule (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6969,7 +6930,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS maintenance_parts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7007,7 +6967,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS notifications (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7042,7 +7001,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS notification_queue (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7059,7 +7017,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS notification_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7079,7 +7036,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (queue_id) REFERENCES notification_queue(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_reminders (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7104,7 +7060,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7130,7 +7085,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS attachments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7181,7 +7135,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (user_id) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS system_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7209,7 +7162,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (resolved_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sync_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7235,7 +7187,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS backup_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7267,7 +7218,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS restore_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7282,7 +7232,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (restored_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS system_settings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7302,7 +7251,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (updated_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS station_settings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7320,7 +7268,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 UNIQUE(station_id, setting_key)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS schema_changes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7670,7 +7617,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS approval_steps (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7691,7 +7637,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (escalation_role_id) REFERENCES roles(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS approval_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7714,7 +7659,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (approved_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS scheduled_jobs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7740,7 +7684,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS job_queue (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7760,7 +7703,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS dashboard_widgets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7781,7 +7723,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 UNIQUE(user_id, widget_type)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS smart_alerts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7802,7 +7743,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS smart_alert_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7819,7 +7759,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (resolved_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS documents (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7849,7 +7788,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (uploaded_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS barcode_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7865,7 +7803,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (generated_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS vehicle_locations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7885,7 +7822,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (vehicle_id) REFERENCES vehicles(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS iot_devices (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7910,7 +7846,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS vehicle_maintenance (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7933,7 +7868,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (deleted_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS vehicle_trips (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7962,7 +7896,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (driver_id) REFERENCES drivers(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS vehicle_expenses (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7980,7 +7913,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (currency_id) REFERENCES currencies(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS vehicle_insurance (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8003,7 +7935,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (deleted_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS vehicle_accidents (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8025,7 +7956,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (driver_id) REFERENCES drivers(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS contracts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8057,7 +7987,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS customer_visits (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8074,7 +8003,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (visited_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS customer_calls (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8093,7 +8021,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS customer_complaints (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8114,7 +8041,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS customer_followups (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8134,7 +8060,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS kpi_definitions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8154,7 +8079,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS kpi_results (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8171,7 +8095,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (kpi_id) REFERENCES kpi_definitions(id) ON DELETE CASCADE
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS dim_date (
                 date_id INTEGER PRIMARY KEY,
@@ -8188,7 +8111,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 is_holiday INTEGER DEFAULT 0
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS dim_customer (
                 customer_dim_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8202,7 +8124,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (party_id) REFERENCES parties(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS dim_station (
                 station_dim_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8215,7 +8136,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (station_id) REFERENCES stations(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS dim_product (
                 product_dim_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8229,7 +8149,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (product_id) REFERENCES products(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS fact_sales (
                 fact_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8255,7 +8174,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (fuel_type_id) REFERENCES fuel_types(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS fact_inventory (
                 fact_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8272,7 +8190,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (station_id) REFERENCES stations(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS fact_payments (
                 fact_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8289,7 +8206,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (station_id) REFERENCES stations(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS predictions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8308,7 +8224,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS field_permissions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8326,7 +8241,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 UNIQUE(role_id, table_name, field_name)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sync_devices (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8344,7 +8258,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (station_id) REFERENCES stations(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sync_queue (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8364,7 +8277,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (device_id) REFERENCES sync_devices(device_id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sync_conflicts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8385,7 +8297,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (resolved_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS system_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8404,7 +8315,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (station_id) REFERENCES stations(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS data_versions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8444,7 +8354,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS supplier_ledger (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8464,7 +8373,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS cash_ledger (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8484,7 +8392,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS bank_ledger (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8504,7 +8411,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS tank_ledger (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8524,7 +8430,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS inventory_ledger (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8574,7 +8479,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS receipt_templates (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8598,7 +8502,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS invoice_templates (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8619,7 +8522,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 FOREIGN KEY (created_by) REFERENCES users(id)
             )
         """)
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS label_templates (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8848,7 +8750,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_outbox_status_next ON sms_outbox(status, next_attempt_at)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_outbox_conversation ON sms_outbox(conversation_id)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_outbox_event ON sms_outbox(event_id)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_outbox_parts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8864,7 +8765,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_outbox_parts_message ON sms_outbox_parts(message_id)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_payment_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8891,7 +8791,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_payment_phone_status ON sms_payment_events(phone, status)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_payment_reference ON sms_payment_events(reference)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_delivery_tasks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8919,7 +8818,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_delivery_status_time ON sms_delivery_tasks(status, scheduled_at)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_delivery_driver ON sms_delivery_tasks(driver_id, status)")
         ensureColumn(db, "sms_delivery_tasks", "vehicle_id", "INTEGER")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_loyalty_transactions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8941,7 +8839,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_loyalty_party_time ON sms_loyalty_transactions(party_id, created_at)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_audit_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8978,7 +8875,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_memory_phone_confidence ON sms_customer_memory(phone, confidence)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_cognitive_plans (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8994,7 +8890,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_cognitive_plan_conversation ON sms_cognitive_plans(conversation_id, created_at)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_conversation_trace (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -9007,7 +8902,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_trace_conversation_time ON sms_conversation_trace(conversation_id, created_at)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_business_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -9022,7 +8916,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_events_aggregate_time ON sms_business_events(aggregate_type, aggregate_id, created_at)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_decision_trail (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -9039,7 +8932,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_decision_conversation_time ON sms_decision_trail(conversation_id, created_at)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_semantic_commands (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -9056,7 +8948,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_commands_status_time ON sms_semantic_commands(status, created_at)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_sla_tasks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -9073,7 +8964,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_sla_due_status ON sms_sla_tasks(status, due_at)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_recovery_actions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -9089,7 +8979,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_recovery_target ON sms_recovery_actions(target_type, target_id, created_at)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_failure_notifications (
                 notification_id TEXT PRIMARY KEY,
@@ -9105,7 +8994,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_failure_notifications_message ON sms_failure_notifications(message_id, notified_at)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_ai_runs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -9128,7 +9016,6 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_ai_runs_conversation_time ON sms_ai_runs(conversation_id, created_at)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_ai_runs_availability ON sms_ai_runs(availability, created_at)")
-
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS sms_human_review_tasks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -17338,7 +17225,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
 
     /**
      * Resolves a permission with explicit DENY precedence and station-aware grants.
-     * stationId=0 means only global role grants (station_id IS NULL).
+     * stationId=0 means global grants only for station-scoped roles; SUPER_ADMIN and ADMIN are global.
      */
     fun hasPermission(userId: Long, permissionCode: String, stationId: Long = 0L): Boolean {
         require(userId > 0L) { "معرف المستخدم غير صالح" }
@@ -17362,6 +17249,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                          WHERE denied.user_id = requesting_user.id
                            AND denied.permission_id = p.id
                            AND denied.is_granted = 0
+                           AND (denied.station_id IS NULL OR (? > 0 AND denied.station_id = ?))
                      )
                      AND (
                          EXISTS (
@@ -17369,10 +17257,22 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                              WHERE privileged_role.id = requesting_user.role_id
                                AND privileged_role.is_active = 1
                                AND privileged_role.is_deleted = 0
-                               AND upper(trim(privileged_role.role_code)) IN ('SUPER_ADMIN', 'ADMIN', 'STATION_MANAGER')
+                               -- SUPER_ADMIN and ADMIN are globally privileged. STATION_MANAGER bypasses
+                               -- station grants only for permissions explicitly marked global (requires_station=0).
+                               AND (
+                                   upper(trim(privileged_role.role_code)) IN ('SUPER_ADMIN', 'ADMIN')
+                                   OR (
+                                       upper(trim(privileged_role.role_code)) = 'STATION_MANAGER'
+                                       AND COALESCE(p.requires_station, 0) = 0
+                                   )
+                               )
                          )
                          OR EXISTS (
                              SELECT 1 FROM role_permissions rp
+                             JOIN roles active_role
+                               ON active_role.id = rp.role_id
+                              AND active_role.is_active = 1
+                              AND active_role.is_deleted = 0
                              WHERE rp.role_id = requesting_user.role_id
                                AND rp.permission_id = p.id AND rp.is_deleted = 0
                                AND (rp.station_id IS NULL OR (? > 0 AND rp.station_id = ?))
@@ -17392,6 +17292,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                              SELECT 1 FROM user_permissions up
                              WHERE up.user_id = requesting_user.id
                                AND up.permission_id = p.id AND up.is_granted = 1
+                               AND (up.station_id IS NULL OR (? > 0 AND up.station_id = ?))
                          )
                          OR EXISTS (
                              SELECT 1
@@ -17402,110 +17303,103 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                                AND ug.is_active = 1
                                AND g.is_active = 1 AND g.archived = 0
                                AND gp.permission_id = p.id AND gp.is_granted = 1
+                               AND (gp.station_id IS NULL OR (? > 0 AND gp.station_id = ?))
                          )
                          OR EXISTS (
                              SELECT 1 FROM delegated_permissions dp
                              WHERE dp.delegate_id = requesting_user.id
                                AND dp.permission_id = p.id
                                AND dp.is_active = 1
+                               AND (dp.station_id IS NULL OR (? > 0 AND dp.station_id = ?))
                                AND (dp.expires_at IS NULL OR datetime(dp.expires_at) > datetime('now'))
                          )
                      )
                    LIMIT 1""",
-                arrayOf(userId.toString(), code, stationId.toString(), stationId.toString())
+                arrayOf(
+                    userId.toString(), code,
+                    stationId.toString(), stationId.toString(), // scoped DENY
+                    stationId.toString(), stationId.toString(), // role grant
+                    stationId.toString(), stationId.toString(), // user grant
+                    stationId.toString(), stationId.toString(), // group grant
+                    stationId.toString(), stationId.toString()  // delegated grant
+                )
             ).use { it.moveToFirst() }
         } finally { dbLock.unlock() }
     }
 
+    /**
+     * Returns only active screens for which the user currently has a read grant.
+     * Permission resolution is delegated to hasPermission so DENY precedence,
+     * privileged-role exceptions, group/delegated grants and station scope stay
+     * consistent with the native authorization path.
+     */
     fun getUserScreens(userId: Long): JSONArray {
+        require(userId > 0L) { "معرف المستخدم غير صالح" }
         dbLock.lock()
         return try {
-            val arr = JSONArray()
             val db = readableDatabase
-            db.rawQuery(
-                "SELECT r.role_code FROM users u JOIN roles r ON u.role_id=r.id WHERE u.id=?",
+            val stationId = db.rawQuery(
+                "SELECT COALESCE(station_id, 0) FROM users WHERE id=? AND COALESCE(is_deleted, 0)=0 LIMIT 1",
                 arrayOf(userId.toString())
-            ).use { roleCursor ->
-                var isAdmin = false
-                if (roleCursor.moveToFirst()) {
-                    val role = roleCursor.getString(0)
-                    isAdmin = role.trim().uppercase() in setOf("SUPER_ADMIN", "ADMIN", "STATION_MANAGER")
-                }
-                val cursor = if (isAdmin) {
-                    db.rawQuery(
+            ).use { c ->
+                if (c.moveToFirst()) c.getLong(0) else return JSONArray()
+            }
+            val result = JSONArray()
+            val screens = db.rawQuery(
+                """
+                SELECT s.id, s.screen_name, s.module, s.description
+                FROM screens s
+                WHERE s.is_active=1 AND s.archived=0
+                ORDER BY s.id
+                """.trimIndent(),
+                null
+            )
+            screens.use { screenCursor ->
+                while (screenCursor.moveToNext()) {
+                    val screenId = screenCursor.getLong(0)
+                    val module = screenCursor.getString(2) ?: continue
+                    if (module.isBlank()) continue
+                    val permissionCodes = db.rawQuery(
                         """
-                        SELECT screen_name, module, description
-                        FROM screens
-                        WHERE is_active=1 AND archived=0
-                        ORDER BY id
-                        """,
-                        null
-                    )
-                } else {
-                    db.rawQuery(
-                        """
-                        SELECT DISTINCT s.screen_name, s.module, s.description
-                        FROM screens s
-                        WHERE s.is_active=1 AND s.archived=0
+                        SELECT p.permission_code
+                        FROM permissions p
+                        WHERE p.module=? AND p.action='read'
+                          AND p.is_active=1 AND p.is_deleted=0
                           AND (
-                            (
-                              s.screen_name IN ('price-lists','price-change-log','promotions','pos','fuel-sales')
-                              AND EXISTS (
-                                SELECT 1
-                                FROM screen_permissions sp
-                                JOIN permissions p ON p.id=sp.permission_id
-                                WHERE sp.screen_id=s.id AND sp.is_granted=1
-                                  AND p.module=s.module AND p.action='read'
-                                  AND p.is_active=1 AND p.is_deleted=0
-                                  AND (
-                                    EXISTS (
-                                      SELECT 1 FROM role_permissions rp
-                                      JOIN users u ON u.role_id=rp.role_id
-                                      WHERE u.id=? AND rp.permission_id=p.id AND rp.is_deleted=0
-                                        AND rp.can_read=1
-                                    )
-                                    OR EXISTS (
-                                      SELECT 1 FROM user_permissions up
-                                      WHERE up.user_id=? AND up.permission_id=p.id AND up.is_granted=1
-                                    )
-                                  )
-                              )
+                            EXISTS (
+                                SELECT 1 FROM screen_permissions sp
+                                WHERE sp.screen_id=? AND sp.permission_id=p.id AND sp.is_granted=1
                             )
-                            OR (
-                              s.screen_name NOT IN ('price-lists','price-change-log','promotions','pos','fuel-sales')
-                              AND EXISTS (
-                                SELECT 1 FROM permissions p
-                                WHERE p.module=s.module AND p.action='read' AND p.is_active=1 AND p.is_deleted=0
-                                  AND (
-                                    EXISTS (
-                                      SELECT 1 FROM role_permissions rp
-                                      JOIN users u ON u.role_id=rp.role_id
-                                      WHERE u.id=? AND rp.permission_id=p.id AND rp.is_deleted=0
-                                    )
-                                    OR EXISTS (
-                                      SELECT 1 FROM user_permissions up
-                                      WHERE up.user_id=? AND up.permission_id=p.id AND up.is_granted=1
-                                    )
-                                  )
-                              )
+                            OR NOT EXISTS (
+                                SELECT 1 FROM screen_permissions sp_any
+                                WHERE sp_any.screen_id=?
                             )
                           )
-                        ORDER BY s.id
-                        """,
-                        arrayOf(userId.toString(), userId.toString(), userId.toString(), userId.toString())
-                    )
-                }
-                cursor.use {
-                    while (it.moveToNext()) {
-                        arr.put(JSONObject().apply {
-                            put("screen_name", it.getString(0))
-                            put("module", it.getString(1))
-                            put("description", it.getString(2))
+                        ORDER BY p.id
+                        """.trimIndent(),
+                        arrayOf(module, screenId.toString(), screenId.toString())
+                    ).use { permissionCursor ->
+                        buildList {
+                            while (permissionCursor.moveToNext()) {
+                                permissionCursor.getString(0)?.takeIf { it.isNotBlank() }?.let(::add)
+                            }
+                        }
+                    }
+                    val allowed = permissionCodes.any { code ->
+                        hasPermission(userId, code, stationId)
+                    }
+                    if (allowed) {
+                        result.put(JSONObject().apply {
+                            put("id", screenId)
+                            put("screen_id", screenId)
+                            put("screen_name", screenCursor.getString(1))
+                            put("module", module)
+                            put("description", screenCursor.getString(3))
                         })
                     }
                 }
             }
-            arr
+            result
         } finally {
             dbLock.unlock()
         }
@@ -18762,10 +18656,25 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             val permissionId = data.optLong("permission_id", 0L)
             require(userId > 0 && permissionId > 0) { "المستخدم والصلاحية مطلوبان" }
             val db = writableDatabase
-            val existing = db.rawQuery("SELECT id FROM user_permissions WHERE user_id = ? AND permission_id = ?", arrayOf(userId.toString(), permissionId.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+            val stationId = db.rawQuery(
+                "SELECT station_id FROM users WHERE id=? AND COALESCE(is_deleted, 0)=0 LIMIT 1",
+                arrayOf(userId.toString())
+            ).use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
+            }
+            require(stationId > 0L) {
+                "المستخدم المستهدف غير مرتبط بمحطة؛ لا يمكن إنشاء صلاحية عامة ضمنياً"
+            }
+            val existing = db.rawQuery(
+                """SELECT id FROM user_permissions
+                   WHERE user_id=? AND permission_id=? AND station_id=?
+                   ORDER BY id DESC LIMIT 1""".trimIndent(),
+                arrayOf(userId.toString(), permissionId.toString(), stationId.toString())
+            ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
             val values = ContentValues().apply {
                 put("user_id", userId)
                 put("permission_id", permissionId)
+                put("station_id", stationId)
                 put("is_granted", 1)
                 put("reason", data.optString("reason").trim())
                 if (data.optLong("granted_by", 0L) > 0) put("set_by", data.optLong("granted_by"))
@@ -18794,7 +18703,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 if (actorId > 0) put("created_by", actorId)
                 put("created_at", getCurrentDateTime())
             })
-            logActivity("system", "grant_user_permission", "منح صلاحية $permissionId للمستخدم $userId")
+            logActivity("system", "grant_user_permission", "منح صلاحية $permissionId للمستخدم $userId في المحطة $stationId")
             id
         } finally { dbLock.unlock() }
     }
@@ -18815,13 +18724,23 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             val db = writableDatabase
             db.beginTransaction()
             try {
+                val stationId = db.rawQuery(
+                    "SELECT station_id FROM users WHERE id=? AND COALESCE(is_deleted, 0)=0 LIMIT 1",
+                    arrayOf(userId.toString())
+                ).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L }
+                require(stationId > 0L) {
+                    "المستخدم المستهدف غير مرتبط بمحطة؛ لا يمكن إنشاء صلاحية عامة ضمنياً"
+                }
                 val created = JSONArray()
                 var grantedCount = 0
                 var skippedCount = 0
                 for (permissionId in ids) {
                     val alreadyGranted = db.rawQuery(
-                        "SELECT 1 FROM user_permissions WHERE user_id = ? AND permission_id = ? AND is_granted = 1 LIMIT 1",
-                        arrayOf(userId.toString(), permissionId.toString())
+                        """SELECT 1 FROM user_permissions
+                           WHERE user_id=? AND permission_id=? AND is_granted=1
+                             AND (station_id IS NULL OR station_id=?)
+                           LIMIT 1""".trimIndent(),
+                        arrayOf(userId.toString(), permissionId.toString(), stationId.toString())
                     ).use { it.moveToFirst() }
                     if (alreadyGranted) {
                         skippedCount++
@@ -18919,7 +18838,8 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             val arr = data.optJSONArray("permission_ids") ?: throw IllegalArgumentException("قائمة الصلاحيات مطلوبة")
             val groupId = data.optLong("group_id", 0L)
             val screenId = data.optLong("screen_id", 0L)
-            require(groupId > 0L && arr.length() > 0) { "المجموعة وقائمة الصلاحيات مطلوبتان" }
+            val stationId = data.optLong("station_id", 0L)
+            require(groupId > 0L && stationId > 0L && arr.length() > 0) { "المجموعة والمحطة وقائمة الصلاحيات مطلوبة" }
             val ids = linkedSetOf<Long>()
             for (i in 0 until arr.length()) {
                 val id = arr.optLong(i, 0L)
@@ -18948,14 +18868,14 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                         require(linked) { "الصلاحية $permissionId غير مرتبطة بالشاشة المختارة" }
                     }
                     val existingSql = if (screenId > 0L) {
-                        "SELECT 1 FROM group_permissions WHERE group_id = ? AND permission_id = ? AND screen_id = ? AND is_granted = 1 LIMIT 1"
+                        "SELECT 1 FROM group_permissions WHERE group_id = ? AND permission_id = ? AND screen_id = ? AND station_id = ? AND is_granted = 1 LIMIT 1"
                     } else {
-                        "SELECT 1 FROM group_permissions WHERE group_id = ? AND permission_id = ? AND screen_id IS NULL AND is_granted = 1 LIMIT 1"
+                        "SELECT 1 FROM group_permissions WHERE group_id = ? AND permission_id = ? AND screen_id IS NULL AND station_id = ? AND is_granted = 1 LIMIT 1"
                     }
                     val existingArgs = if (screenId > 0L) {
-                        arrayOf(groupId.toString(), permissionId.toString(), screenId.toString())
+                        arrayOf(groupId.toString(), permissionId.toString(), screenId.toString(), stationId.toString())
                     } else {
-                        arrayOf(groupId.toString(), permissionId.toString())
+                        arrayOf(groupId.toString(), permissionId.toString(), stationId.toString())
                     }
                     val alreadyGranted = db.rawQuery(existingSql, existingArgs).use { it.moveToFirst() }
                     if (alreadyGranted) {
@@ -18965,13 +18885,14 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                     val req = JSONObject().apply {
                         put("group_id", groupId)
                         put("permission_id", permissionId)
+                        put("station_id", stationId)
                         if (screenId > 0L) put("screen_id", screenId)
                     }
                     val id = grantGroupPermission(req)
                     require(id > 0L) { "تعذر ربط الصلاحية $permissionId" }
                     val ok = db.rawQuery(
-                        "SELECT 1 FROM group_permissions WHERE id = ? AND group_id = ? AND permission_id = ? AND is_granted = 1",
-                        arrayOf(id.toString(), groupId.toString(), permissionId.toString())
+                        "SELECT 1 FROM group_permissions WHERE id = ? AND group_id = ? AND permission_id = ? AND station_id = ? AND is_granted = 1",
+                        arrayOf(id.toString(), groupId.toString(), permissionId.toString(), stationId.toString())
                     ).use { it.moveToFirst() }
                     require(ok) { "فشل التحقق من ربط الصلاحية $permissionId" }
                     created.put(id)
@@ -19026,7 +18947,20 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             require(delegatorId > 0L && delegateId > 0L && permissionId > 0L) { "المفوض والمفوض إليه والصلاحية مطلوبة" }
             require(delegatorId != delegateId) { "لا يمكن تفويض الصلاحية إلى نفس المستخدم" }
             require(expiresAt.isNotBlank()) { "تاريخ انتهاء التفويض مطلوب" }
-            require(!db.rawQuery("SELECT id FROM users WHERE id IN (?, ?) AND is_deleted = 0", arrayOf(delegatorId.toString(), delegateId.toString())).use { cursor -> var count = 0; while (cursor.moveToNext()) count++; count == 2 }) { "المستخدم المفوض أو المفوض إليه غير صالح" }
+            require(db.rawQuery("SELECT id FROM users WHERE id IN (?, ?) AND is_deleted = 0", arrayOf(delegatorId.toString(), delegateId.toString())).use { cursor -> var count = 0; while (cursor.moveToNext()) count++; count == 2 }) { "المستخدم المفوض أو المفوض إليه غير صالح" }
+            val stationIds = db.rawQuery(
+                "SELECT id, station_id FROM users WHERE id IN (?, ?)",
+                arrayOf(delegatorId.toString(), delegateId.toString())
+            ).use { cursor ->
+                val byUser = mutableMapOf<Long, Long?>()
+                while (cursor.moveToNext()) byUser[cursor.getLong(0)] = if (cursor.isNull(1)) null else cursor.getLong(1)
+                byUser
+            }
+            val delegatorStationId = stationIds[delegatorId]
+                ?: throw IllegalArgumentException("المفوِّض غير مرتبط بمحطة؛ لا يمكن إنشاء تفويض عام ضمنياً")
+            val delegateStationId = stationIds[delegateId]
+                ?: throw IllegalArgumentException("المفوَّض إليه غير مرتبط بمحطة؛ لا يمكن إنشاء تفويض عام ضمنياً")
+            require(delegatorStationId == delegateStationId) { "يجب أن ينتمي المفوِّض والمفوَّض إليه إلى المحطة نفسها" }
             val delegateRole = db.rawQuery(
                 "SELECT r.role_code FROM users u LEFT JOIN roles r ON r.id = u.role_id WHERE u.id = ? AND u.is_deleted = 0 LIMIT 1",
                 arrayOf(delegateId.toString())
@@ -19057,6 +18991,7 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 put("delegator_id", delegatorId)
                 put("delegate_id", delegateId)
                 put("permission_id", permissionId)
+                put("station_id", delegatorStationId)
                 if (screenId > 0) put("screen_id", screenId) else putNull("screen_id")
                 put("reason", data.optString("reason").trim())
                 put("expires_at", expiresAt)
@@ -19149,11 +19084,37 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
             val groupId = data.optLong("group_id", 0L)
             val permId = data.optLong("permission_id", 0L)
             val screenId = data.optLong("screen_id", 0L)
+            val stationId = data.optLong("station_id", 0L)
             require(groupId > 0 && permId > 0) { "المجموعة والصلاحية مطلوبتان" }
-            val existing = db.rawQuery("SELECT id FROM group_permissions WHERE group_id = ? AND permission_id = ? AND (screen_id = ? OR (? = 0 AND screen_id IS NULL))", arrayOf(groupId.toString(), permId.toString(), screenId.toString(), screenId.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+            require(stationId > 0L) { "يجب تحديد المحطة لمنح صلاحية مجموعة؛ لا يُسمح بإنشاء منح عام ضمنياً" }
+            val groupExists = db.rawQuery(
+                "SELECT 1 FROM groups_table WHERE id=? AND is_active=1 AND archived=0 LIMIT 1",
+                arrayOf(groupId.toString())
+            ).use { it.moveToFirst() }
+            require(groupExists) { "المجموعة غير موجودة أو غير نشطة" }
+            val permissionExists = db.rawQuery(
+                "SELECT 1 FROM permissions WHERE id=? AND is_active=1 AND is_deleted=0 LIMIT 1",
+                arrayOf(permId.toString())
+            ).use { it.moveToFirst() }
+            require(permissionExists) { "الصلاحية غير موجودة أو غير نشطة" }
+            if (screenId > 0L) {
+                val linked = db.rawQuery(
+                    "SELECT 1 FROM screen_permissions WHERE screen_id=? AND permission_id=? AND is_granted=1 LIMIT 1",
+                    arrayOf(screenId.toString(), permId.toString())
+                ).use { it.moveToFirst() }
+                require(linked) { "الصلاحية المحددة غير مرتبطة بالشاشة" }
+            }
+            val existing = db.rawQuery(
+                """SELECT id FROM group_permissions
+                   WHERE group_id=? AND permission_id=? AND station_id=?
+                     AND (screen_id=? OR (?=0 AND screen_id IS NULL))
+                   ORDER BY id DESC LIMIT 1""".trimIndent(),
+                arrayOf(groupId.toString(), permId.toString(), stationId.toString(), screenId.toString(), screenId.toString())
+            ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
             val cv = ContentValues().apply {
                 put("group_id", groupId)
                 put("permission_id", permId)
+                put("station_id", stationId)
                 if (screenId > 0) put("screen_id", screenId) else putNull("screen_id")
                 put("is_granted", 1)
             }
@@ -19161,9 +19122,9 @@ class DatabaseHelper private constructor(context: Context) : SQLiteOpenHelper(co
                 db.update("group_permissions", cv, "id = ?", arrayOf(existing.toString()))
                 existing
             } else {
-                db.insert("group_permissions", null, cv)
+                db.insertOrThrow("group_permissions", null, cv)
             }
-            if (id > 0) logActivity("system", "grant_group_permission", "ربط مجموعة $groupId بصلاحية $permId")
+            if (id > 0) logActivity("system", "grant_group_permission", "ربط مجموعة $groupId بصلاحية $permId في المحطة $stationId")
             id
         } finally { dbLock.unlock() }
     }
