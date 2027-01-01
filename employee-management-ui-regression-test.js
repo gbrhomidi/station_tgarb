@@ -91,7 +91,8 @@ assert.ok(html.includes('body.ui-rehab .topbar .topbar-row > .header-actions'),'
 assert.ok(html.includes('width:max-content!important'),'header controls must occupy only their intrinsic width at physical left');
 assert.ok(!html.includes('id="offline"'),'employees screen must not render a misleading Android Bridge/offline banner');
 assert.ok(!html.includes("$('offline')"),'employees screen must not toggle the removed offline banner');
-assert.ok(database.includes("upper(trim(privileged_role.role_code)) IN ('SUPER_ADMIN', 'ADMIN', 'STATION_MANAGER')"),'station manager role must retain system permission policy regardless of stored whitespace');
+assert.ok(database.includes("upper(trim(privileged_role.role_code)) IN ('SUPER_ADMIN', 'ADMIN')"),'SUPER_ADMIN and ADMIN retain global privilege regardless of stored whitespace');
+assert.ok(database.includes("upper(trim(privileged_role.role_code)) = 'STATION_MANAGER'") && database.includes("COALESCE(p.requires_station, 0) = 0"),'STATION_MANAGER bypasses station grants only for permissions explicitly marked global');
 const actionBlock=html.match(/<div class="header-actions">([\s\S]*?)<\/div>/)?.[1]||'';
 assert.ok(actionBlock.indexOf('onclick="goHome()"') < actionBlock.indexOf('id="themeBtn"'),'home and theme icons must retain their original order');
 assert.match(html,/padding:8px!important;[\s\S]*?left:8px!important;[\s\S]*?top:8px!important;/,'header icon container must retain even padding at top and left');
